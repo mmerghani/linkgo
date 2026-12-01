@@ -1035,7 +1035,7 @@ function sizeText(bytes) {
   return megabytes >= 1 ? `${megabytes.toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
-function renderImports(files) {
+function renderImports(files, total) {
   if (!files.length) {
     importsList.innerHTML = "";
     importsNote.textContent =
@@ -1043,7 +1043,11 @@ function renderImports(files) {
     importButton.disabled = true;
     return;
   }
-  importsNote.textContent = `${files.length} file${files.length === 1 ? "" : "s"} in Downloads that Linkgo does not have yet. Tick what you want, then import.`;
+  const all = total || files.length;
+  importsNote.textContent =
+    all > files.length
+      ? `Showing the newest ${files.length} of ${all} files in Downloads that Linkgo does not have yet. Tick what you want, then import; the rest appear once these are in your library.`
+      : `${files.length} file${files.length === 1 ? "" : "s"} in Downloads that Linkgo does not have yet. Tick what you want, then import.`;
   importButton.disabled = false;
   importsList.innerHTML = files
     .map(
@@ -1068,7 +1072,7 @@ async function openImports() {
     const response = await fetch("/api/downloads");
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.detail || "Could not read Downloads.");
-    renderImports(data.files || []);
+    renderImports(data.files || [], data.total);
   } catch (err) {
     importsList.innerHTML = "";
     importsNote.textContent = err.message || "Could not read Downloads.";
