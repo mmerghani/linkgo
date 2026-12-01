@@ -515,6 +515,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#recording-audio-from-a-tab" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Recording audio from a tab
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#docker-spotdl-cli-only" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2826,6 +2837,23 @@ page to stop it. Keep <code>Linkgo.app</code> inside the Linkgo folder — the l
 <h2 id="where-files-go">Where files go<a class="headerlink" href="#where-files-go" title="Permanent link">¤</a></h2>
 <p>Downloads and saved recordings land in <code>~/Music</code>; the import action reads from <code>~/Downloads</code>. The
 server only listens on the loopback address, so nothing is exposed to the network.</p>
+<h2 id="recording-audio-from-a-tab">Recording audio from a tab<a class="headerlink" href="#recording-audio-from-a-tab" title="Permanent link">¤</a></h2>
+<p>Some sites stream a track but never hand over a file — the site's free plan is why this exists, but
+nothing about it is Site-specific: any tab works.</p>
+<ol>
+<li>Open the song in its own browser tab and press play.</li>
+<li>In Linkgo, choose <strong>Record a Tab</strong>. Set <strong>Title</strong> and <strong>Artist</strong> if you want them written into
+   the mp3 tags.</li>
+<li>Press <strong>Start Recording</strong>, pick the song's tab in the share dialog, and tick <strong>Also share tab
+   audio</strong>. Without that tick the take comes through silent.</li>
+<li>Press <strong>Stop and Save</strong> when the track ends. Recording runs until you stop it, or until you stop
+   sharing the tab.</li>
+</ol>
+<p>The take is converted and saved to <code>~/Music</code> as a tagged mp3, so it shows up in the library like
+any other download. Sound is captured digitally from the tab, so headphones, speaker volume and
+room noise make no difference — only what the page itself plays is recorded. Tab capture needs
+Chrome or another Chromium browser; browsers without it (such as Safari) are told so when you press
+Start.</p>
 <h2 id="docker-spotdl-cli-only">Docker (spotDL CLI only)<a class="headerlink" href="#docker-spotdl-cli-only" title="Permanent link">¤</a></h2>
 <p>The repository also ships a <code>Dockerfile</code> and <code>docker-compose.yml</code> that run the spotDL command line
 in a container. This does <strong>not</strong> serve Linkgo's web page — it is for headless use, or for Linux
