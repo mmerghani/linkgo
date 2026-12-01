@@ -10,9 +10,21 @@
 
 The app runs entirely on your machine and only listens on `127.0.0.1:8791` — nothing is uploaded anywhere and there is no account.
 
-![The Linkgo page: a paste field with Audio and Video modes, the Record a Tab panel open, and the player bar at the bottom](docs/images/linkgo-app.webp)
-
 [![Docs](https://img.shields.io/badge/docs-mmerghani.github.io%2Flinkgo-blue?style=flat-square)](https://mmerghani.github.io/linkgo/)
+
+## Record a Tab
+
+This is the feature Linkgo was built around: it records the audio **any** browser tab is playing and
+saves it as a tagged mp3, for sites that stream a song but will not hand you the file. the site's free
+plan is what it was made for, but nothing about it is Site-specific — a radio show, a live set or
+any other tab works the same way.
+
+Open the song in its own browser tab, press **Record a Tab**, pick **Start Recording**, choose that
+tab in the share dialog and tick **Also share tab audio**. Press **Stop and Save** when the track
+ends and the take lands in `~/Music` with its tags, ready to play. The sound is captured digitally,
+so headphones and speaker volume make no difference.
+
+![The Linkgo page: a paste field with Audio and Video modes, the Record a Tab panel open, and the player bar at the bottom](docs/images/linkgo-app.png)
 
 ## Requirements
 
