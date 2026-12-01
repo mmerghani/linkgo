@@ -98,7 +98,10 @@
   <section class="library" aria-labelledby="library-heading">
     <div class="library-head">
       <h2 id="library-heading">Library <span class="library-count" id="file-count" aria-live="polite">…</span></h2>
-      <input id="filter" type="search" name="filter" autocomplete="off" placeholder="Filter by title, artist or album…" aria-label="Filter the library">
+      <div class="library-tools">
+        <button class="ghost" id="undo-edit" type="button" hidden>Undo last edit</button>
+        <input id="filter" type="search" name="filter" autocomplete="off" placeholder="Filter by title, artist or album…" aria-label="Filter the library">
+      </div>
     </div>
     <ol class="tracks" id="tracks"></ol>
     <p class="empty" id="empty" hidden></p>
@@ -159,6 +162,6 @@
 </footer>
 
 <audio id="audio" preload="metadata"></audio>
-<script src="/static/app.js?v=13"></script>
+<script src="/static/app.js?v=14"></script>
 </body>
 </html>

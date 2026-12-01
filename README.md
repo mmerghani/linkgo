@@ -35,7 +35,8 @@ first, with cover art, artist, album and duration; a file added by hand shows up
 - Filter by title, artist or album as you type.
 - The bar has shuffle, previous/next, play/pause, repeat (off / all / one), a seek slider and a live
   level meter. <kbd>Space</kbd> toggles playback and <kbd>←</kbd> / <kbd>→</kbd> jump five seconds.
-- Each row can be renamed in place or revealed in Finder.
+- Each row's tags — title, artist, album, year, track and cover art — can be edited in place, and the
+  last edit can be undone with one click. Every row can also be revealed in Finder.
 
 ![The Linkgo library: rows with cover art, titles, artists and durations, the filter box, and the player bar playing Ya Njoom](docs/images/linkgo-library.png)
 

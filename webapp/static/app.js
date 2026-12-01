@@ -22,6 +22,7 @@ const queueList = $("queue");
 const trackList = $("tracks");
 const emptyNote = $("empty");
 const filterInput = $("filter");
+const undoButton = $("undo-edit");
 const audioEl = $("audio");
 const videoEl = $("video");
 const videoSurface = $("video-surface");
@@ -205,6 +206,26 @@ function rowMarkup(item) {
           <input name="title" type="text" value="${escapeHtml(state.editing.title)}" maxlength="200" autocomplete="off" spellcheck="false">
         </label>
         <label class="edit-field">
+          <span>Artist</span>
+          <input name="artist" type="text" value="${escapeHtml(state.editing.artist)}" maxlength="200" autocomplete="off" spellcheck="false">
+        </label>
+        <label class="edit-field">
+          <span>Album</span>
+          <input name="album" type="text" value="${escapeHtml(state.editing.album)}" maxlength="200" autocomplete="off" spellcheck="false">
+        </label>
+        <label class="edit-field">
+          <span>Year</span>
+          <input name="year" type="text" inputmode="numeric" value="${escapeHtml(state.editing.year)}" maxlength="4" autocomplete="off" placeholder="2024">
+        </label>
+        <label class="edit-field">
+          <span>Track</span>
+          <input name="track" type="text" inputmode="numeric" value="${escapeHtml(state.editing.track)}" maxlength="7" autocomplete="off" placeholder="3 or 3/12">
+        </label>
+        <label class="edit-field">
+          <span>Cover</span>
+          <input name="cover" type="file" accept="image/png,image/jpeg">
+        </label>
+        <label class="edit-field edit-wide">
           <span>File name</span>
           <input name="filename" type="text" value="${escapeHtml(state.editing.name)}" maxlength="180" autocomplete="off" spellcheck="false">
         </label>
@@ -267,7 +288,15 @@ function renderLibrary() {
 }
 
 function startEditing(item) {
-  state.editing = { path: item.path, title: item.title, name: item.name };
+  state.editing = {
+    path: item.path,
+    title: item.title,
+    artist: item.artist || "",
+    album: item.album || "",
+    year: item.year || "",
+    track: item.track || "",
+    name: item.name,
+  };
   renderLibrary();
   const row = Array.from(trackList.children).find(
     (node) => node.dataset.path === encodeURIComponent(item.path)
@@ -287,6 +316,12 @@ async function submitEdit(form) {
   const path = decodeURIComponent(row.dataset.path);
   const title = form.elements.title.value.trim();
   const filename = form.elements.filename.value.trim();
+  const artist = form.elements.artist.value.trim();
+  const album = form.elements.album.value.trim();
+  const year = form.elements.year.value.trim();
+  const track = form.elements.track.value.trim();
+  const coverInput = form.elements.cover;
+  const coverFile = coverInput && coverInput.files ? coverInput.files[0] : null;
   const errorSlot = form.querySelector(".edit-error");
   const saveButton = form.querySelector(".edit-save");
 
@@ -302,7 +337,7 @@ async function submitEdit(form) {
     const response = await fetch("/api/rename", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ path, title, filename }),
+      body: JSON.stringify({ path, title, filename, artist, album, year, track }),
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
@@ -310,6 +345,15 @@ async function submitEdit(form) {
       return;
     }
     applyRename(path, data);
+    if (coverFile) {
+      try {
+        await saveCover(data.path, coverFile);
+      } catch (err) {
+        flash(err.message || "The cover could not be saved.");
+      }
+      await loadLibrary();
+    }
+    refreshUndo();
   } catch (err) {
     errorSlot.textContent = "Could not reach the local server.";
   } finally {
@@ -326,6 +370,10 @@ function applyRename(oldPath, data) {
     item.path = data.path;
     item.name = data.name;
     item.title = data.title;
+    if (typeof data.artist === "string") item.artist = data.artist;
+    if (typeof data.album === "string") item.album = data.album;
+    if (typeof data.year === "string") item.year = data.year;
+    if (typeof data.track === "string") item.track = data.track;
   }
   state.editing = null;
 
@@ -905,6 +953,50 @@ filterInput.addEventListener("input", () => {
   state.editing = null;
   renderLibrary();
 });
+
+/* ------------------------------------------------------------ tag undo */
+
+async function saveCover(path, file) {
+  const response = await fetch(`/api/cover?path=${encodeURIComponent(path)}`, {
+    method: "POST",
+    headers: { "Content-Type": file.type || "application/octet-stream" },
+    body: file,
+  });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.detail || "Could not save the cover.");
+  }
+}
+
+async function refreshUndo() {
+  try {
+    const response = await fetch("/api/undo");
+    const data = await response.json().catch(() => ({}));
+    undoButton.hidden = !data.available;
+    undoButton.title = data.available ? `Undo the edit of “${data.title}”` : "";
+  } catch (err) {
+    undoButton.hidden = true;
+  }
+}
+
+undoButton.addEventListener("click", async () => {
+  undoButton.disabled = true;
+  try {
+    const response = await fetch("/api/undo", { method: "POST" });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || "Could not undo that edit.");
+    flash(`Undid the last edit — “${data.title}” is back as it was.`, false);
+    await loadLibrary();
+    renderLibrary();
+  } catch (err) {
+    flash(err.message || "Could not undo that edit.");
+  } finally {
+    undoButton.disabled = false;
+    refreshUndo();
+  }
+});
+
+refreshUndo();
 
 /* ---------------------------------------------------------- tab recorder */
 

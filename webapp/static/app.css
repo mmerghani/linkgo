@@ -622,6 +622,15 @@ textarea#links:focus {
 
 .library-head h2 { font-size: 1.45rem; margin: 0; }
 
+.library-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+  justify-content: flex-end;
+}
+
 .library-count {
   font-size: 0.8rem;
   font-weight: 500;
@@ -819,10 +828,31 @@ textarea#links:focus {
 .edit-form {
   grid-column: 2 / -1;
   display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: end;
   gap: 10px 14px;
   margin-top: 10px;
+}
+
+.edit-wide { grid-column: 1 / -1; }
+
+.edit-field input[type="file"] {
+  padding: 9px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.edit-field input[type="file"]::file-selector-button {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  margin-right: 10px;
+  padding: 4px 10px;
+  color: var(--text);
+  background: var(--field-hover);
+  border: 0;
+  border-radius: var(--r-pill);
+  cursor: pointer;
 }
 
 .edit-field { display: grid; gap: 6px; min-width: 0; }
@@ -855,7 +885,12 @@ textarea#links:focus {
   background: var(--field-hover);
 }
 
-.edit-actions { display: flex; gap: 8px; }
+.edit-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
 
 .edit-save,
 .edit-cancel {

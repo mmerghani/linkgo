@@ -39,16 +39,23 @@ too, and anything Linkgo downloads appears without a refresh.
 
 ![The Linkgo library: rows with cover art, titles, artists and durations, the filter box, and the player bar playing Ya Njoom](images/linkgo-library.png)
 
-## Renaming
+## Editing tags
 
-The pencil button on a row opens two fields:
+The pencil button on a row opens the track's tags:
 
-- **Title** — written into the file's tags, which is what the library lists.
+- **Title**, **Artist**, **Album**, **Year** and **Track** — written into the file; the title is what
+  the library lists. Clear a field to drop that tag.
+- **Cover** — pick a PNG or JPEG to replace the artwork. Leave it empty to keep the current cover.
 - **File name** — the name on disk, extension included.
 
-**Save** applies both. The title cannot be empty, and Linkgo refuses a file name that already exists
-in `~/Music` rather than overwriting it. Renaming a file keeps it in the library and keeps playback
-in sync.
+**Save** applies the change. The title cannot be empty, the year must be digits, the track number
+looks like `3` or `3/12`, and Linkgo refuses a file name that already exists in `~/Music` rather than
+overwriting it. Renaming a file keeps it in the library and keeps playback in sync.
+
+After a save, **Undo last edit** appears beside the filter box: one click puts back the previous tags,
+cover and file name. It remembers the most recent edit only, and forgets it when the server restarts.
+Tag writing covers mp3, m4a, mp4, flac, ogg and opus files; other formats only get the file name
+changed, and cover art can be replaced on mp3, m4a and mp4.
 
 ## Import from Downloads
 

@@ -34,11 +34,11 @@ from pydantic import BaseModel
 
 try:  # mutagen is a spotDL dependency, but never let the app die without it
     from mutagen import File as MutagenFile
-    from mutagen.id3 import APIC, ID3, TALB, TIT2, TPE1
-    from mutagen.mp4 import MP4
+    from mutagen.id3 import APIC, ID3, TALB, TDRC, TIT2, TPE1, TRCK
+    from mutagen.mp4 import MP4, MP4Cover
 except Exception:  # pragma: no cover
     MutagenFile = None
-    ID3 = TIT2 = MP4 = APIC = TALB = TPE1 = None
+    ID3 = TIT2 = MP4 = APIC = TALB = TPE1 = TDRC = TRCK = MP4Cover = None
 
 HERE = Path(__file__).resolve().parent
 MUSIC_ROOT = Path.home() / "Music"
@@ -63,6 +63,10 @@ _cache: Dict[str, dict] = {}
 _cache_lock = threading.Lock()
 _scan_lock = threading.Lock()
 
+# The state before the most recent tag edit, so one click can put it back.
+UNDO_LOCK = threading.Lock()
+LAST_EDIT: Optional[dict] = None
+
 
 def _first_tag(media, keys) -> Optional[str]:
     for key in keys:
@@ -81,7 +85,15 @@ def _first_tag(media, keys) -> Optional[str]:
 
 
 def _read_tags(path: Path) -> dict:
-    info = {"title": None, "artist": None, "album": None, "duration": None, "cover": False}
+    info = {
+        "title": None,
+        "artist": None,
+        "album": None,
+        "year": None,
+        "track": None,
+        "duration": None,
+        "cover": False,
+    }
     if MutagenFile is None:
         return info
     try:
@@ -99,8 +111,51 @@ def _read_tags(path: Path) -> dict:
     info["title"] = _first_tag(media, ("title", "TIT2", "\xa9nam"))
     info["artist"] = _first_tag(media, ("artist", "TPE1", "\xa9ART", "albumartist", "TPE2"))
     info["album"] = _first_tag(media, ("album", "TALB", "\xa9alb"))
+    info["year"] = _year_tag(media)
+    info["track"] = _track_tag(media)
     info["cover"] = _has_cover(media)
     return info
+
+
+def _raw_tags(path: Path) -> dict:
+    """Tag values exactly as stored, so undo can put back a full date."""
+    try:
+        media = MutagenFile(path) if MutagenFile is not None else None
+    except Exception:
+        media = None
+    if media is None:
+        return {key: "" for key in TAG_KEYS}
+    return {
+        "title": _first_tag(media, ("title", "TIT2", "\xa9nam")) or "",
+        "artist": _first_tag(media, ("artist", "TPE1", "\xa9ART", "albumartist", "TPE2")) or "",
+        "album": _first_tag(media, ("album", "TALB", "\xa9alb")) or "",
+        "year": _first_tag(media, ("date", "TDRC", "TYER", "\xa9day")) or "",
+        "track": _track_tag(media) or "",
+    }
+
+
+def _year_tag(media) -> Optional[str]:
+    """The year part of a date tag: files often store a full YYYY-MM-DD."""
+    text = _first_tag(media, ("date", "TDRC", "TYER", "\xa9day"))
+    if not text:
+        return None
+    match = re.match(r"\d{4}", text)
+    return match.group(0) if match else text
+
+
+def _track_tag(media) -> Optional[str]:
+    """Track number as text — ID3/Vorbis keep it as a string, MP4 as a pair."""
+    text = _first_tag(media, ("tracknumber", "TRCK"))
+    if text:
+        return text
+    try:
+        pairs = media.get("trkn")
+    except Exception:
+        pairs = None
+    if pairs:
+        number, total = pairs[0]
+        return f"{number}/{total}" if total else str(number)
+    return None
 
 
 def _has_cover(media) -> bool:
@@ -124,8 +179,21 @@ def _has_cover(media) -> bool:
     return False
 
 
-def _write_title(path: Path, title: str) -> Optional[str]:
-    """Write the title tag. Returns None on success, a message when it fails."""
+TAG_KEYS = ("title", "artist", "album", "year", "track")
+
+
+def _blank_fields(fields: dict) -> dict:
+    """Keep only the tag keys that were actually supplied."""
+    return {key: fields[key] for key in TAG_KEYS if key in fields}
+
+
+def _write_tags(
+    path: Path,
+    fields: dict,
+    cover: Optional[tuple] = None,
+    drop_cover: bool = False,
+) -> Optional[str]:
+    """Write tag fields (and optionally the cover). None on success, else a message."""
     if MutagenFile is None:
         return "Tag writing is unavailable in this environment."
     try:
@@ -136,23 +204,89 @@ def _write_title(path: Path, title: str) -> Optional[str]:
         return "That file type has no editable tags."
 
     suffix = path.suffix.lower()
+    wanted = _blank_fields(fields)
     try:
         tags = getattr(media, "tags", None)
         if ID3 is not None and isinstance(tags, ID3):
-            tags.setall("TIT2", [TIT2(encoding=3, text=[title])])
+            _apply_id3(tags, wanted, cover, drop_cover)
         elif MP4 is not None and isinstance(media, MP4):
-            media["\xa9nam"] = [title]
+            _apply_mp4(media, wanted, cover, drop_cover)
         elif tags is not None and suffix in {".flac", ".ogg", ".opus"}:
-            media["title"] = title
+            if cover or drop_cover:
+                return "Cover art can only be replaced on mp3, m4a and mp4 files."
+            for key, atom in VORBIS_KEYS.items():
+                if key not in wanted:
+                    continue
+                if wanted[key]:
+                    media[atom] = wanted[key]
+                elif atom in media:
+                    del media[atom]
         elif ID3 is not None and suffix in {".mp3", ".wav", ".aiff"}:
+            for key in TAG_KEYS:
+                if key in wanted:
+                    break
+            else:
+                return None
             media.add_tags()
-            media.tags.setall("TIT2", [TIT2(encoding=3, text=[title])])
+            _apply_id3(media.tags, wanted, cover, drop_cover)
         else:
             return None  # mkv/webm and friends: the file rename still happens
         media.save()
     except Exception as exc:
-        return f"Could not save the title: {exc}"
+        return f"Could not save the tags: {exc}"
     return None
+
+
+VORBIS_KEYS = {
+    "title": "title",
+    "artist": "artist",
+    "album": "album",
+    "year": "date",
+    "track": "tracknumber",
+}
+
+
+def _apply_id3(tags, fields: dict, cover, drop_cover: bool) -> None:
+    frames = {"title": (TIT2, "TIT2"), "artist": (TPE1, "TPE1"), "album": (TALB, "TALB")}
+    if TDRC is not None:
+        frames["year"] = (TDRC, "TDRC")
+    if TRCK is not None:
+        frames["track"] = (TRCK, "TRCK")
+    for key, (frame, frame_id) in frames.items():
+        if key not in fields:
+            continue
+        if fields[key]:
+            tags.setall(frame_id, [frame(encoding=3, text=[fields[key]])])
+        else:
+            tags.delall(frame_id)
+    if drop_cover:
+        tags.delall("APIC")
+    if cover:
+        data, mime = cover
+        tags.setall("APIC", [APIC(encoding=3, mime=mime, type=3, desc="Cover", data=data)])
+
+
+def _apply_mp4(media, fields: dict, cover, drop_cover: bool) -> None:
+    atoms = {"title": "\xa9nam", "artist": "\xa9ART", "album": "\xa9alb", "year": "\xa9day"}
+    for key, atom in atoms.items():
+        if key not in fields:
+            continue
+        if fields[key]:
+            media[atom] = [fields[key]]
+        elif atom in media:
+            del media[atom]
+    if "track" in fields:
+        if fields["track"]:
+            number, _, total = fields["track"].partition("/")
+            media["trkn"] = [(int(number or 0), int(total or 0))]
+        elif "trkn" in media:
+            del media["trkn"]
+    if drop_cover and "covr" in media:
+        del media["covr"]
+    if cover:
+        data, mime = cover
+        fmt = MP4Cover.FORMAT_PNG if mime == "image/png" else MP4Cover.FORMAT_JPEG
+        media["covr"] = [MP4Cover(data, imageformat=fmt)]
 
 
 def _clean_file_name(raw: str, current: Path) -> str:
@@ -254,6 +388,8 @@ def scan_library() -> List[dict]:
                 "mtime": stat.st_mtime,
                 "kind": "video" if path.suffix.lower() in VIDEO_EXT else "audio",
                 "cover": tags["cover"],
+                "year": tags["year"] or "",
+                "track": tags["track"] or "",
             }
             with _cache_lock:
                 _cache[key] = record
@@ -476,6 +612,10 @@ class RenameRequest(BaseModel):
     path: str = ""
     title: str = ""
     filename: str = ""
+    artist: Optional[str] = None
+    album: Optional[str] = None
+    year: Optional[str] = None
+    track: Optional[str] = None
 
 
 @app.get("/")
@@ -725,6 +865,8 @@ def forget_job(job_id: str) -> dict:
 
 @app.post("/api/rename")
 def rename(payload: RenameRequest) -> dict:
+    """Write the tags and, if asked, the file name. Keeps the old state for undo."""
+    global LAST_EDIT
     target = safe_path(payload.path)
     if not target.is_file():
         raise HTTPException(status_code=404, detail="That file is not in the music folder any more.")
@@ -735,6 +877,26 @@ def rename(payload: RenameRequest) -> dict:
     if len(title) > 200:
         raise HTTPException(status_code=400, detail="That title is too long.")
 
+    fields = {"title": title}
+    for key in ("artist", "album"):
+        raw = getattr(payload, key)
+        if raw is None:
+            continue
+        value = " ".join(raw.split())
+        if len(value) > 200:
+            raise HTTPException(status_code=400, detail=f"That {key} is too long.")
+        fields[key] = value
+    if payload.year is not None:
+        year = payload.year.strip()
+        if year and not re.fullmatch(r"\d{1,4}", year):
+            raise HTTPException(status_code=400, detail="The year should be digits, like 2024.")
+        fields["year"] = year
+    if payload.track is not None:
+        track = payload.track.strip()
+        if track and not re.fullmatch(r"\d{1,3}(/\d{1,3})?", track):
+            raise HTTPException(status_code=400, detail="The track number should look like 3 or 3/12.")
+        fields["track"] = track
+
     destination = target.with_name(_clean_file_name(payload.filename or target.name, target))
     if destination != target and destination.exists():
         raise HTTPException(
@@ -742,9 +904,13 @@ def rename(payload: RenameRequest) -> dict:
             detail=f"There is already a file called {destination.name}.",
         )
 
-    retitled = _read_tags(target)["title"] != title
-    if retitled:
-        problem = _write_title(target, title)
+    previous = _read_tags(target)
+    before = {key: previous[key] or "" for key in TAG_KEYS}
+    stored = _raw_tags(target)
+    cover_before = _cover_bytes(target)
+    changed = {key: value for key, value in fields.items() if value != before.get(key, "")}
+    if changed:
+        problem = _write_tags(target, changed)
         if problem:
             raise HTTPException(status_code=400, detail=problem)
 
@@ -753,16 +919,37 @@ def rename(payload: RenameRequest) -> dict:
             target.rename(destination)
         except OSError as exc:
             raise HTTPException(status_code=400, detail=f"Could not rename the file: {exc}")
-        with _cache_lock:
-            _cache.pop(str(target), None)
 
+    with _cache_lock:
+        _cache.pop(str(target), None)
+        _cache.pop(str(destination), None)
+
+    if changed or destination != target:
+        with UNDO_LOCK:
+            LAST_EDIT = {
+                "path_before": str(target),
+                "path_after": str(destination),
+                "tags": stored,
+                "cover": cover_before,
+                "cover_touched": False,
+                "title": before["title"] or destination.stem,
+            }
+
+    written = _read_tags(destination)
+    with UNDO_LOCK:
+        available = LAST_EDIT is not None
     return {
         "ok": True,
         "path": str(destination.relative_to(MUSIC_ROOT.resolve())),
         "name": destination.name,
         "title": title,
-        "retitled": retitled,
+        "artist": written["artist"] or "",
+        "album": written["album"] or "",
+        "year": written["year"] or "",
+        "track": written["track"] or "",
+        "retitled": bool(changed),
         "renamed": destination != target,
+        "undo": available,
     }
 
 
@@ -829,6 +1016,90 @@ def cover(path: str) -> Response:
         media_type=media_type,
         headers={"Cache-Control": "private, max-age=600"},
     )
+
+
+@app.post("/api/cover")
+async def set_cover(path: str, request: Request) -> dict:
+    """Replace the artwork of one file with the PNG or JPEG in the request body."""
+    target = safe_path(path)
+    data = await request.body()
+    if not data:
+        raise HTTPException(status_code=400, detail="No image was sent.")
+    if len(data) > 8 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Cover images must be under 8 MB.")
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        mime = "image/png"
+    elif data[:3] == b"\xff\xd8\xff":
+        mime = "image/jpeg"
+    else:
+        raise HTTPException(status_code=400, detail="Use a PNG or JPEG image for the cover.")
+
+    problem = _write_tags(target, {}, cover=(data, mime))
+    if problem:
+        raise HTTPException(status_code=400, detail=problem)
+    with _cache_lock:
+        _cache.pop(str(target), None)
+    with UNDO_LOCK:
+        if LAST_EDIT and LAST_EDIT.get("path_after") == str(target):
+            LAST_EDIT["cover_touched"] = True
+    return {"ok": True}
+
+
+@app.get("/api/undo")
+def undo_status() -> dict:
+    with UNDO_LOCK:
+        snapshot = LAST_EDIT
+    return {"available": bool(snapshot), "title": (snapshot or {}).get("title", "")}
+
+
+@app.post("/api/undo")
+def undo_edit() -> dict:
+    """Put back the tags, cover and file name from before the last edit."""
+    global LAST_EDIT
+    with UNDO_LOCK:
+        snapshot = LAST_EDIT
+        LAST_EDIT = None
+    if not snapshot:
+        raise HTTPException(status_code=404, detail="There is nothing to undo.")
+
+    try:
+        relative = Path(snapshot["path_after"]).relative_to(MUSIC_ROOT.resolve())
+    except ValueError:
+        raise HTTPException(status_code=400, detail="That file is outside the music folder.")
+    target = safe_path(str(relative))
+
+    touched = bool(snapshot["cover_touched"])
+    problem = _write_tags(
+        target,
+        dict(snapshot["tags"]),
+        cover=snapshot["cover"] if touched else None,
+        drop_cover=touched and not snapshot["cover"],
+    )
+    if problem:
+        raise HTTPException(status_code=400, detail=problem)
+
+    wanted = Path(snapshot["path_before"])
+    if wanted.name != target.name:
+        candidate = target.with_name(wanted.name)
+        if candidate.exists():
+            raise HTTPException(
+                status_code=409,
+                detail=f"There is already a file called {candidate.name}.",
+            )
+        try:
+            target.rename(candidate)
+        except OSError as exc:
+            raise HTTPException(status_code=400, detail=f"Could not rename the file back: {exc}")
+        target = candidate
+
+    with _cache_lock:
+        _cache.pop(snapshot["path_after"], None)
+        _cache.pop(str(target), None)
+    return {
+        "ok": True,
+        "path": str(target.relative_to(MUSIC_ROOT.resolve())),
+        "title": snapshot["title"],
+    }
 
 
 @app.post("/api/reveal")
