@@ -40,7 +40,7 @@ and open <http://127.0.0.1:8791>.
 
 ## Built on spotDL
 
-Linkgo is a front-end built on [spotDL](https://github.com/spotDL/spotify-downloader), the MIT-licensed Spotify downloader. The spotDL source, its copyright notice and the [MIT licence](LICENSE) in this repository are retained unchanged; anything Linkgo adds is covered by the same licence.
+Linkgo is a front-end built on [spotDL](https://github.com/spotDL/spotify-downloader), the MIT-licensed Spotify downloader. Thanks to the spotDL maintainers and their community, whose work this builds on. The spotDL source, its copyright notice and the [MIT licence](LICENSE) in this repository are retained unchanged; anything Linkgo adds is covered by the same licence.
 
 ## Personal use
 
