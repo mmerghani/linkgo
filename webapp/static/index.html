@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@300..800&display=swap" rel="stylesheet">
 <link rel="icon" href="/static/brand/linkgo-mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/static/app.css?v=8">
+<link rel="stylesheet" href="/static/app.css?v=9">
 </head>
 <body>
 
@@ -17,11 +17,14 @@
 
 <header class="masthead">
   <p class="wordmark"><img class="wordmark-mark" src="/static/brand/linkgo-mark.svg" alt="" width="48" height="48">Linkgo</p>
-  <div class="readout-actions">
-    <button class="ghost" id="record-tab" type="button" title="Record whatever a browser tab is playing — for sites that only stream the song">Record a Tab</button>
-    <button class="ghost" id="import-downloads" type="button">Import from Downloads</button>
-    <button class="ghost" id="open-folder" type="button">Show Folder</button>
-    <button class="ghost" id="quit" type="button">Quit Linkgo</button>
+  <div class="head-actions">
+    <div class="readout-actions">
+      <button class="ghost" id="record-tab" type="button" title="Record whatever a browser tab is playing — for sites that only stream the song">Record a Tab</button>
+      <button class="ghost" id="import-downloads" type="button">Import from Downloads</button>
+      <button class="ghost" id="open-folder" type="button">Show Folder</button>
+      <button class="ghost" id="quit" type="button">Quit Linkgo</button>
+    </div>
+    <p class="head-hint">Record saves the audio of any tab — for sites with no download.</p>
   </div>
 </header>
 
@@ -155,6 +158,6 @@
 </footer>
 
 <audio id="audio" preload="metadata"></audio>
-<script src="/static/app.js?v=8"></script>
+<script src="/static/app.js?v=9"></script>
 </body>
 </html>
