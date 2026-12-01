@@ -11,7 +11,7 @@
 -- Rebuild after editing: sh webapp/build_app.sh
 
 property portNumber : 8791
-property fallbackProjectPath : "/Users/morgan/spotify-downloader"
+property fallbackProjectPath : "/Users/morgan/Linkgo"
 
 on run
 	set supportPath to (POSIX path of (path to application support folder from user domain)) & "Linkgo"
@@ -31,7 +31,7 @@ on run
 	set serverFile to projectPath & "/webapp/server.py"
 
 	if not my fileExists(pythonBin) then
-		display dialog "Linkgo cannot find its Python environment." & return & return & "Looked for:" & return & pythonBin & return & return & "Keep Linkgo.app inside the spotify-downloader folder." buttons {"OK"} default button 1 with title "Linkgo" with icon stop
+		display dialog "Linkgo cannot find its Python environment." & return & return & "Looked for:" & return & pythonBin & return & return & "Keep Linkgo.app inside the Linkgo folder." buttons {"OK"} default button 1 with title "Linkgo" with icon stop
 		return
 	end if
 
