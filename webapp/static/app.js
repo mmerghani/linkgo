@@ -23,7 +23,8 @@ const trackList = $("tracks");
 const emptyNote = $("empty");
 const filterInput = $("filter");
 const undoButton = $("undo-edit");
-const UI_VERSION = "17";
+const UI_VERSION = (document.querySelector('meta[name="linkgo-ui"]') || {}).content || "";
+let versionReload = false;
 const lyricsSection = $("lyrics");
 const lyricsLines = $("lyrics-lines");
 const lyricsStatus = $("lyrics-status");
@@ -182,6 +183,12 @@ async function pollJobs() {
     const response = await fetch("/api/jobs");
     if (!response.ok) return;
     const data = await response.json();
+    if (data.ui && data.ui !== UI_VERSION && !versionReload) {
+      // The server is serving a newer build than this tab loaded: start clean.
+      versionReload = true;
+      location.reload();
+      return;
+    }
     const finishedNow = data.jobs.some((job) => {
       const before = state.jobs.find((old) => old.id === job.id);
       return job.status === "done" && (!before || before.status !== "done");

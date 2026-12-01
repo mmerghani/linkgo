@@ -32,7 +32,7 @@ from typing import Dict, List, Optional
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -58,9 +58,9 @@ RANGE_RE = re.compile(r"bytes=(\d*)-(\d*)")
 BAD_NAME_RE = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
-# Bumped together with the ?v= on app.js/app.css so a tab left open on an older
-# build reloads itself instead of silently missing new controls.
-UI_VERSION = "17"
+# The only place the UI build number is written. The page and its asset URLs are
+# filled in from this value when index.html is served, so they cannot drift.
+UI_VERSION = "21"
 
 
 # --------------------------------------------------------------------------- #
@@ -627,10 +627,12 @@ class RenameRequest(BaseModel):
 
 
 @app.get("/")
-def index() -> FileResponse:
-    # Never let a browser keep an old page whose script tags point at old assets.
-    return FileResponse(
-        HERE / "static" / "index.html",
+def index() -> HTMLResponse:
+    # Fill the build number in from UI_VERSION, and never let a browser keep an
+    # old page whose script tags point at old assets.
+    html = (HERE / "static" / "index.html").read_text(encoding="utf-8")
+    return HTMLResponse(
+        html.replace("__UI_VERSION__", UI_VERSION),
         headers={"Cache-Control": "no-store, must-revalidate"},
     )
 
@@ -845,7 +847,7 @@ def create_jobs(payload: AddRequest) -> dict:
 def list_jobs() -> dict:
     with JOBS_LOCK:
         jobs = sorted(JOBS.values(), key=lambda job: job.created)
-    return {"jobs": [job.public() for job in jobs]}
+    return {"ui": UI_VERSION, "jobs": [job.public() for job in jobs]}
 
 
 @app.post("/api/jobs/{job_id}/cancel")
@@ -1246,6 +1248,16 @@ def shutdown() -> dict:
 
 
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+
+
+@app.middleware("http")
+async def no_store_assets(request: Request, call_next):
+    """Local files: always revalidate, so a forgotten version bump cannot strand an
+    old script in a browser."""
+    response = await call_next(request)
+    if request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 if __name__ == "__main__":
