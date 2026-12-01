@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Linkgo">
+  <title>Linkgo</title>
+  <!-- one chain link whose far side becomes an arrowhead; mirror-symmetric top
+       to bottom, drawn as a single even-odd path so it stays sharp at 16px -->
+  <path fill="#1ED760" fill-rule="evenodd" d="M13 15H29V9L44 24 29 39V33H13A9 9 0 0 1 13 15ZM13 20H20A4 4 0 0 1 20 28H13A4 4 0 0 1 13 20Z"/>
+</svg>

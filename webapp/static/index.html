@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<title>Linkgo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@300..800&display=swap" rel="stylesheet">
+<link rel="icon" href="/static/brand/linkgo-mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css?v=7">
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="masthead">
+  <div class="masthead-main">
+    <p class="wordmark"><img class="wordmark-mark" src="/static/brand/linkgo-mark.svg" alt="" width="48" height="48">Linkgo</p>
+    <p class="tagline">Paste a link. It lands in your Music folder with cover art and tags, ready to play.</p>
+  </div>
+  <div class="readout">
+    <p class="readout-line"><span id="root-path">…</span></p>
+    <p class="readout-line readout-count"><span id="file-count" aria-live="polite">…</span></p>
+    <div class="readout-actions">
+      <button class="ghost" id="record-tab" type="button">Record a Tab</button>
+      <button class="ghost" id="import-downloads" type="button">Import from Downloads</button>
+      <button class="ghost" id="open-folder" type="button">Show Folder</button>
+      <button class="ghost" id="quit" type="button">Quit Linkgo</button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <section class="intake" aria-labelledby="intake-heading">
+    <h1 id="intake-heading">Paste a Link</h1>
+    <form id="add-form" novalidate>
+      <label class="field" for="links">
+        <span class="field-label">Spotify, YouTube, TikTok, Instagram, SoundCloud — one link per line</span>
+        <span class="field-glow">
+          <textarea id="links" name="links" rows="2" spellcheck="false" autocomplete="off"
+            placeholder="https://open.spotify.com/track/…"></textarea>
+        </span>
+      </label>
+      <div class="intake-controls">
+        <div class="modes" role="radiogroup" aria-label="Save as">
+          <button class="mode is-on" type="button" role="radio" aria-checked="true" data-mode="audio">
+            <span class="mode-name">Audio</span><span class="mode-note">mp3, tagged</span>
+          </button>
+          <button class="mode" type="button" role="radio" aria-checked="false" data-mode="video">
+            <span class="mode-name">Video</span><span class="mode-note">mp4, with sound</span>
+          </button>
+        </div>
+        <button class="primary" id="go" type="submit">Download</button>
+      </div>
+      <p class="intake-hint" id="hint">Enter starts the download. Shift + Enter adds a line.</p>
+    </form>
+    <ul class="queue" id="queue" aria-live="polite" aria-relevant="additions text"></ul>
+  </section>
+
+  <section class="imports" id="imports" hidden aria-labelledby="imports-heading">
+    <div class="imports-head">
+      <h2 id="imports-heading">Import from Downloads</h2>
+      <button class="import-close" id="import-close" type="button" aria-label="Close the import panel">×</button>
+    </div>
+    <p class="imports-note" id="imports-note">Audio and video in your Downloads folder that Linkgo does not have yet.</p>
+    <ul class="imports-list" id="imports-list"></ul>
+    <div class="imports-actions">
+      <button class="primary" id="import-go" type="button">Import selected</button>
+    </div>
+  </section>
+
+  <section class="imports" id="recorder" hidden aria-labelledby="recorder-heading">
+    <div class="imports-head">
+      <h2 id="recorder-heading">Record a Tab</h2>
+      <button class="import-close" id="recorder-close" type="button" aria-label="Close the recorder">×</button>
+    </div>
+    <p class="imports-note">Site will not hand out the file on a free plan, so this records the audio the player sends. Open the song in its own browser tab, press Start, pick that tab, and tick <strong>Also share tab audio</strong>. The sound is taken digitally from the tab, so headphones and volume make no difference — just let the whole song play without pausing.</p>
+    <div class="record-fields">
+      <label class="edit-field">
+        <span>Title</span>
+        <input id="record-title" type="text" maxlength="200" autocomplete="off" placeholder="زهرة روما2">
+      </label>
+      <label class="edit-field">
+        <span>Artist</span>
+        <input id="record-artist" type="text" maxlength="200" autocomplete="off" placeholder="Mo Merghani">
+      </label>
+    </div>
+    <div class="record-actions">
+      <button class="primary" id="record-start" type="button">Start Recording</button>
+      <button class="primary record-stop" id="record-stop" type="button" hidden>Stop and Save</button>
+      <span class="record-clock" id="record-clock" aria-live="off"></span>
+    </div>
+    <p class="record-status" id="record-status" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="library" aria-labelledby="library-heading">
+    <div class="library-head">
+      <h2 id="library-heading">Library</h2>
+      <input id="filter" type="search" name="filter" autocomplete="off" placeholder="Filter by title, artist or album…" aria-label="Filter the library">
+    </div>
+    <ol class="tracks" id="tracks"></ol>
+    <p class="empty" id="empty" hidden></p>
+  </section>
+</main>
+
+<div class="video-surface" id="video-surface" hidden>
+  <video id="video" playsinline controls aria-label="Video player"></video>
+  <button class="video-close" id="video-close" type="button" aria-label="Close video">×</button>
+</div>
+
+<footer class="player" aria-label="Player">
+  <div class="transport-group">
+    <button class="transport ghost" id="shuffle" type="button" aria-label="Shuffle off" aria-pressed="false" title="Shuffle">
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="16 3 21 3 21 8"/>
+        <line x1="4" y1="20" x2="21" y2="3"/>
+        <polyline points="21 16 21 21 16 21"/>
+        <line x1="15" y1="15" x2="21" y2="21"/>
+        <line x1="4" y1="4" x2="9" y2="9"/>
+      </svg>
+    </button>
+    <button class="transport ghost" id="prev" type="button" aria-label="Previous track" title="Previous track" disabled>
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+        <path d="M19 5v14l-11-7z" fill="currentColor"/>
+        <rect x="5" y="5" width="2" height="14" rx="1" fill="currentColor"/>
+      </svg>
+    </button>
+    <button class="transport" id="play" type="button" aria-label="Play" title="Play / pause (Space)" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18">
+        <path id="play-shape" d="M8 5.5v13l11-6.5z" fill="currentColor"/>
+      </svg>
+    </button>
+    <button class="transport ghost" id="next" type="button" aria-label="Next track" title="Next track" disabled>
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+        <path d="M5 5v14l11-7z" fill="currentColor"/>
+        <rect x="17" y="5" width="2" height="14" rx="1" fill="currentColor"/>
+      </svg>
+    </button>
+    <button class="transport ghost" id="repeat" type="button" data-mode="off" aria-label="Repeat off" aria-pressed="false" title="Repeat: off">
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="17 1 21 5 17 9"/>
+        <path d="M3 11V9a4 4 0 0 1 4-4h14"/>
+        <polyline points="7 23 3 19 7 15"/>
+        <path d="M21 13v2a4 4 0 0 1-4 4H3"/>
+      </svg>
+    </button>
+  </div>
+  <div class="now">
+    <p class="now-title" id="now-title">Nothing playing</p>
+    <p class="now-meta" id="now-meta">Pick something from the library</p>
+  </div>
+  <canvas class="meter" id="meter" width="240" height="40" aria-hidden="true"></canvas>
+  <div class="seek-row">
+    <input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Seek" disabled>
+    <span class="clock" id="clock">0:00 / 0:00</span>
+  </div>
+</footer>
+
+<audio id="audio" preload="metadata"></audio>
+<script src="/static/app.js?v=7"></script>
+</body>
+</html>
