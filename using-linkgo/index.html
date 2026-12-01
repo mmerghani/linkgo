@@ -539,6 +539,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#lyrics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Lyrics
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#editing-tags" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2842,6 +2853,13 @@ too, and anything Linkgo downloads appears without a refresh.</p>
 <li>Each row has a folder button that reveals the file in Finder.</li>
 </ul>
 <p><img alt="The Linkgo library: rows with cover art, titles, artists and durations, the filter box, and the player bar playing Ya Njoom" src="../images/linkgo-library.png" /></p>
+<h2 id="lyrics">Lyrics<a class="headerlink" href="#lyrics" title="Permanent link">¤</a></h2>
+<p>While a track plays, the lines button in the player looks the song up on <a href="https://lrclib.net">LRCLIB</a>, a
+free, keyless lyrics database, and opens a panel above the player. Time-synced lyrics scroll and
+highlight the line being sung; when only plain lyrics exist they are listed as text.</p>
+<p>The match uses the artist and title tags plus the file's duration, so a track without an artist tag
+finds nothing. Lookups are cached in <code>~/Library/Application Support/Linkgo/lyrics</code>, which means a track
+that has been looked up once shows its lyrics again even with no connection.</p>
 <h2 id="editing-tags">Editing tags<a class="headerlink" href="#editing-tags" title="Permanent link">¤</a></h2>
 <p>The pencil button on a row opens the track's tags:</p>
 <ul>
