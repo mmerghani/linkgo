@@ -23,13 +23,14 @@ const trackList = $("tracks");
 const emptyNote = $("empty");
 const filterInput = $("filter");
 const undoButton = $("undo-edit");
-const UI_VERSION = "16";
+const UI_VERSION = "17";
 const lyricsSection = $("lyrics");
 const lyricsLines = $("lyrics-lines");
 const lyricsStatus = $("lyrics-status");
 const lyricsTitle = $("lyrics-title");
 const lyricsToggle = $("lyrics-toggle");
 const lyricsClose = $("lyrics-close");
+const lyricsRecheck = $("lyrics-recheck");
 const audioEl = $("audio");
 const videoEl = $("video");
 const videoSurface = $("video-surface");
@@ -649,6 +650,8 @@ let lyricsPreferred = true;
 let lyricsCurrentLine = -1;
 let lyricsTimes = [];
 let lyricsRequest = 0;
+let lyricsPath = null;
+let lyricsMissed = false;
 
 function setLyricsOpen(open) {
   lyricsPreferred = open;
@@ -675,31 +678,41 @@ function paintLyrics(time) {
   }
 }
 
-async function loadLyrics(item) {
+function hideLyricsPanel() {
+  lyricsSection.hidden = true;
+  lyricsToggle.setAttribute("aria-pressed", "false");
+  lyricsToggle.setAttribute("aria-label", "Show lyrics");
+}
+
+async function loadLyrics(item, { refresh = false, force = false } = {}) {
   const ticket = (lyricsRequest += 1);
   lyricsTimes = [];
   lyricsCurrentLine = -1;
   lyricsLines.innerHTML = "";
+  lyricsPath = item.path;
   lyricsTitle.textContent = item.title;
-  lyricsStatus.textContent = "Looking for lyrics…";
+  lyricsStatus.textContent = refresh ? "Asking LRCLIB again…" : "Looking for lyrics…";
   lyricsToggle.disabled = false;
+  lyricsRecheck.disabled = true;
   try {
-    const response = await fetch(`/api/lyrics?path=${encodeURIComponent(item.path)}`);
+    const query = `/api/lyrics?path=${encodeURIComponent(item.path)}${refresh ? "&refresh=1" : ""}`;
+    const response = await fetch(query);
     const data = await response.json().catch(() => ({}));
     if (ticket !== lyricsRequest) return;
     if (!response.ok) throw new Error(data.detail || "Could not look up lyrics.");
     if (!data.found) {
+      lyricsMissed = true;
       lyricsStatus.textContent =
         data.reason === "offline"
-          ? "Could not reach LRCLIB, and this track is not in the offline cache."
+          ? "Could not reach LRCLIB. Try Re-check when you are back online."
           : data.reason === "no-artist"
-            ? "Linkgo needs an artist tag to find lyrics."
-            : "No lyrics found for this track.";
-      lyricsSection.hidden = true;
-      lyricsToggle.setAttribute("aria-pressed", "false");
-      lyricsToggle.setAttribute("aria-label", "Show lyrics");
+            ? "Linkgo needs an artist tag to find lyrics — add one with the pencil, then Re-check."
+            : "No lyrics for this track on LRCLIB yet. If it was published since, press Re-check.";
+      if (force) setLyricsOpen(true);
+      else hideLyricsPanel();
       return;
     }
+    lyricsMissed = false;
     const plain = (data.plain || "").split("\n");
     const lines = data.synced ? data.lines : plain;
     lyricsTimes = data.synced ? data.lines.map((line) => line.time) : [];
@@ -709,14 +722,21 @@ async function loadLyrics(item) {
     lyricsStatus.textContent = data.synced
       ? `${data.artist || item.artist} · ${data.title || item.title} — synced lyrics from ${data.source || "LRCLIB"}.`
       : `${data.artist || item.artist} · ${data.title || item.title} — lyrics from ${data.source || "LRCLIB"} (not time-synced).`;
-    setLyricsOpen(lyricsPreferred);
+    setLyricsOpen(force ? true : lyricsPreferred);
     paintLyrics(currentMedia() ? currentMedia().currentTime : 0);
   } catch (err) {
     if (ticket !== lyricsRequest) return;
     lyricsStatus.textContent = err.message || "Could not look up lyrics.";
-    lyricsSection.hidden = true;
-    lyricsToggle.setAttribute("aria-pressed", "false");
+    if (force) setLyricsOpen(true);
+    else hideLyricsPanel();
+  } finally {
+    if (ticket === lyricsRequest) lyricsRecheck.disabled = false;
   }
+}
+
+function recheckLyrics() {
+  if (!state.playing) return;
+  loadLyrics(state.playing, { refresh: true, force: true });
 }
 
 lyricsToggle.addEventListener("click", () => {
@@ -724,14 +744,18 @@ lyricsToggle.addEventListener("click", () => {
     setLyricsOpen(false);
     return;
   }
-  if (!lyricsLines.children.length && state.playing) {
-    loadLyrics(state.playing);
+  if (!state.playing) return;
+  // Opening the panel by hand is also how you retry a track that had no lyrics:
+  // it re-asks LRCLIB instead of replaying the saved "nothing found" answer.
+  if (lyricsPath === state.playing.path && !lyricsMissed && lyricsLines.children.length) {
+    setLyricsOpen(true);
+    paintLyrics(currentMedia() ? currentMedia().currentTime : 0);
     return;
   }
-  setLyricsOpen(true);
-  paintLyrics(currentMedia() ? currentMedia().currentTime : 0);
+  loadLyrics(state.playing, { refresh: true, force: true });
 });
 
+lyricsRecheck.addEventListener("click", recheckLyrics);
 lyricsClose.addEventListener("click", () => setLyricsOpen(false));
 
 function refreshClock() {

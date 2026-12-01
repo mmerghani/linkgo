@@ -169,13 +169,16 @@
 <section class="lyrics" id="lyrics" hidden aria-label="Lyrics">
   <div class="lyrics-head">
     <span class="lyrics-title" id="lyrics-title">Lyrics</span>
-    <button class="lyrics-close" id="lyrics-close" type="button" aria-label="Hide lyrics">×</button>
+    <span class="lyrics-tools">
+      <button class="lyrics-recheck" id="lyrics-recheck" type="button" title="Ask LRCLIB again for this track, ignoring the saved answer">Re-check</button>
+      <button class="lyrics-close" id="lyrics-close" type="button" aria-label="Hide lyrics">×</button>
+    </span>
   </div>
   <p class="lyrics-status" id="lyrics-status" role="status" aria-live="polite"></p>
   <ol class="lyrics-lines" id="lyrics-lines"></ol>
 </section>
 
 <audio id="audio" preload="metadata"></audio>
-<script src="/static/app.js?v=16"></script>
+<script src="/static/app.js?v=17"></script>
 </body>
 </html>

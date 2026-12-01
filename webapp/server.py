@@ -60,7 +60,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # Bumped together with the ?v= on app.js/app.css so a tab left open on an older
 # build reloads itself instead of silently missing new controls.
-UI_VERSION = "16"
+UI_VERSION = "17"
 
 
 # --------------------------------------------------------------------------- #
@@ -1022,8 +1022,12 @@ def _parse_lrc(text: str) -> List[dict]:
 
 
 @app.get("/api/lyrics")
-def lyrics(path: str) -> dict:
-    """Time-synced lyrics from LRCLIB, cached on disk so repeats work offline."""
+def lyrics(path: str, refresh: bool = False) -> dict:
+    """Time-synced lyrics from LRCLIB, cached on disk so repeats work offline.
+
+    refresh=true ignores the cached answer (including a cached "not found") and
+    asks LRCLIB again — for a track that was published after the first lookup.
+    """
     target = safe_path(path)
     info = _read_tags(target)
     title = (info["title"] or target.stem).strip()
@@ -1034,7 +1038,7 @@ def lyrics(path: str) -> dict:
 
     key = hashlib.sha1(f"{artist}|{title}|{int(duration)}".encode()).hexdigest()
     cache_file = LYRICS_CACHE / f"{key}.json"
-    if cache_file.exists():
+    if cache_file.exists() and not refresh:
         try:
             return json.loads(cache_file.read_text())
         except Exception:

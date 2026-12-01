@@ -49,6 +49,10 @@ The match uses the artist and title tags plus the file's duration, so a track wi
 finds nothing. Lookups are cached in `~/Library/Application Support/Linkgo/lyrics`, which means a track
 that has been looked up once shows its lyrics again even with no connection.
 
+A "not found" answer is cached too. If the lyrics were published after Linkgo's first lookup, press
+**Re-check** in the lyrics panel — or click the lines button on a track that has no lyrics — to ask
+LRCLIB again and replace the saved answer. No files need deleting by hand.
+
 ## Editing tags
 
 The pencil button on a row opens the track's tags:
