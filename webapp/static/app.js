@@ -1166,8 +1166,6 @@ async function boot() {
   try {
     const response = await fetch("/api/state");
     const info = await response.json();
-    $("root-path").textContent = info.music_root;
-    $("root-path").setAttribute("title", info.music_root);
     if (!info.spotdl) flash("spotDL is not runnable from this environment; Spotify links will fail.");
   } catch (err) {
     /* library poll will surface problems */

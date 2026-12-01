@@ -9,30 +9,25 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@300..800&display=swap" rel="stylesheet">
 <link rel="icon" href="/static/brand/linkgo-mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/static/app.css?v=7">
+<link rel="stylesheet" href="/static/app.css?v=8">
 </head>
 <body>
 
 <a class="skip" href="#main">Skip to content</a>
 
 <header class="masthead">
-  <div class="masthead-main">
-    <p class="wordmark"><img class="wordmark-mark" src="/static/brand/linkgo-mark.svg" alt="" width="48" height="48">Linkgo</p>
-    <p class="tagline">Paste a link. It lands in your Music folder with cover art and tags, ready to play.</p>
-  </div>
-  <div class="readout">
-    <p class="readout-line"><span id="root-path">…</span></p>
-    <p class="readout-line readout-count"><span id="file-count" aria-live="polite">…</span></p>
-    <div class="readout-actions">
-      <button class="ghost" id="record-tab" type="button">Record a Tab</button>
-      <button class="ghost" id="import-downloads" type="button">Import from Downloads</button>
-      <button class="ghost" id="open-folder" type="button">Show Folder</button>
-      <button class="ghost" id="quit" type="button">Quit Linkgo</button>
-    </div>
+  <p class="wordmark"><img class="wordmark-mark" src="/static/brand/linkgo-mark.svg" alt="" width="48" height="48">Linkgo</p>
+  <div class="readout-actions">
+    <button class="ghost" id="record-tab" type="button">Record a Tab</button>
+    <button class="ghost" id="import-downloads" type="button">Import from Downloads</button>
+    <button class="ghost" id="open-folder" type="button">Show Folder</button>
+    <button class="ghost" id="quit" type="button">Quit Linkgo</button>
   </div>
 </header>
 
 <main id="main">
+  <p class="tagline lead">Paste a link. It lands in your Music folder with cover art and tags, ready to play.</p>
+
   <section class="intake" aria-labelledby="intake-heading">
     <h1 id="intake-heading">Paste a Link</h1>
     <form id="add-form" novalidate>
@@ -97,7 +92,7 @@
 
   <section class="library" aria-labelledby="library-heading">
     <div class="library-head">
-      <h2 id="library-heading">Library</h2>
+      <h2 id="library-heading">Library <span class="library-count" id="file-count" aria-live="polite">…</span></h2>
       <input id="filter" type="search" name="filter" autocomplete="off" placeholder="Filter by title, artist or album…" aria-label="Filter the library">
     </div>
     <ol class="tracks" id="tracks"></ol>
@@ -159,6 +154,6 @@
 </footer>
 
 <audio id="audio" preload="metadata"></audio>
-<script src="/static/app.js?v=7"></script>
+<script src="/static/app.js?v=8"></script>
 </body>
 </html>
