@@ -23,6 +23,7 @@ const trackList = $("tracks");
 const emptyNote = $("empty");
 const filterInput = $("filter");
 const undoButton = $("undo-edit");
+const UI_VERSION = "16";
 const lyricsSection = $("lyrics");
 const lyricsLines = $("lyrics-lines");
 const lyricsStatus = $("lyrics-status");
@@ -1412,6 +1413,11 @@ async function boot() {
   try {
     const response = await fetch("/api/state");
     const info = await response.json();
+    if (info.ui && info.ui !== UI_VERSION) {
+      // This tab is running an older script than the server serves: start clean.
+      location.reload();
+      return;
+    }
     if (!info.spotdl) flash("spotDL is not runnable from this environment; Spotify links will fail.");
   } catch (err) {
     /* library poll will surface problems */

@@ -58,6 +58,10 @@ RANGE_RE = re.compile(r"bytes=(\d*)-(\d*)")
 BAD_NAME_RE = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
+# Bumped together with the ?v= on app.js/app.css so a tab left open on an older
+# build reloads itself instead of silently missing new controls.
+UI_VERSION = "16"
+
 
 # --------------------------------------------------------------------------- #
 # library
@@ -624,12 +628,17 @@ class RenameRequest(BaseModel):
 
 @app.get("/")
 def index() -> FileResponse:
-    return FileResponse(HERE / "static" / "index.html")
+    # Never let a browser keep an old page whose script tags point at old assets.
+    return FileResponse(
+        HERE / "static" / "index.html",
+        headers={"Cache-Control": "no-store, must-revalidate"},
+    )
 
 
 @app.get("/api/state")
 def state() -> dict:
     return {
+        "ui": UI_VERSION,
         "music_root": str(MUSIC_ROOT),
         "exists": MUSIC_ROOT.exists(),
         "count": len(scan_library()),
