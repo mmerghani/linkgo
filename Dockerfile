@@ -1,3 +1,5 @@
+# Runs the spotDL command line that Linkgo bundles in its environment.
+# spotDL is MIT-licensed: https://github.com/spotDL/spotify-downloader — see LICENSE.
 FROM python:3.14-slim-bookworm
 
 LABEL maintainer="Tzur Soffer"
@@ -26,9 +28,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Install uv and update pip/wheel
 RUN pip install --no-cache-dir --upgrade pip uv wheel spotipy
 
-# Create spotdl user and group
-RUN groupadd -g $GID spotdl && \
-    useradd -m -u $UID -g $GID spotdl
+# Create linkgo user and group
+RUN groupadd -g $GID linkgo && \
+    useradd -m -u $UID -g $GID linkgo
 
 # Set workdir
 WORKDIR /app
@@ -36,14 +38,14 @@ WORKDIR /app
 # Copy requirements files
 COPY . .
 
-# Install spotdl requirements
+# Install Linkgo's requirements
 RUN uv sync --no-dev
 
 # Fix permissions for the app dir
-RUN chown -R spotdl:spotdl /app
+RUN chown -R linkgo:linkgo /app
 
 # Pre-create the output directory so named volumes inherit writable ownership.
-RUN mkdir -p /music && chown spotdl:spotdl /music
+RUN mkdir -p /music && chown linkgo:linkgo /music
 
 # Create a volume for the output directory
 VOLUME /music
@@ -52,10 +54,10 @@ VOLUME /music
 WORKDIR /music
 
 # Switch to non-root user
-USER spotdl
+USER linkgo
 
 # Download deno
 RUN uv run --project /app --no-dev --frozen --no-sync spotdl --download-deno
 
-# Entrypoint command
+# Entrypoint is spotDL's console script, which the project installs as `spotdl`.
 ENTRYPOINT ["uv", "run", "--project", "/app", "--no-dev", "--frozen", "--no-sync", "spotdl"]

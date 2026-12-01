@@ -1,16 +1,17 @@
-version: "3.9"
+# Runs the spotDL command line that Linkgo bundles in its environment.
+# spotDL is MIT-licensed: https://github.com/spotDL/spotify-downloader — see LICENSE.
 services:
-  spotdl:
+  linkgo:
     build:
       context: .
       args:
         UID: "${PUID:-1000}"
         GID: "${PGID:-1000}"
-    image: "spotdl/spotify-downloader"
+    image: "linkgo"
     volumes:
-      - spotdl_music:/music
+      - linkgo_music:/music
     environment:
       - TZ=${TZ:-UTC}
 
 volumes:
-  spotdl_music:
+  linkgo_music:
