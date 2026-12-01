@@ -1,6 +1,11 @@
 <!-- omit in toc -->
 
-# Contributing to spotdl
+# Contributing to Linkgo
+
+Linkgo is a local web app built on [spotDL](https://github.com/spotDL/spotify-downloader), and its
+own code lives in `webapp/`. Contributions to Linkgo are welcome here; bugs in the spotDL engine or
+its `spotdl` command line belong in
+[spotDL's issue tracker](https://github.com/spotDL/spotify-downloader/issues).
 
 First off, thanks for taking the time to contribute! ❤️
 
@@ -35,17 +40,17 @@ everyone involved. The community looks forward to your contributions. 🎉
 ## I Have a Question
 
 > If you want to ask a question, we assume that you have read the available
-> [Documentation](https://github.com/spotDL/spotify-downloader/).
+> [Documentation](index.md).
 
 Before you ask a question, it is best to search for existing
-[Issues](https://github.com/spotDL/spotify-downloader/issues) that might help you. In case you
+[Issues](https://github.com/mmerghani/linkgo/issues) that might help you. In case you
 have found a suitable issue and still need clarification, you can write your question in this
 issue. It is also advisable to search the internet for answers first.
 
 If you then still feel the need to ask a question and need clarification, we recommend the
 following:
 
-- Open an [Issue](https://github.com/spotDL/spotify-downloader/issues/new).
+- Open an [Issue](https://github.com/mmerghani/linkgo/issues/new).
 - Provide as much context as you can about what you're running into.
 - Provide project and platform versions (Node.js, npm, etc.), depending on what seems relevant.
 
@@ -74,20 +79,23 @@ Depending on how large the project is, you may want to outsource the questioning
 > that you have the necessary rights to the content and that the content you contribute may be
 > provided under the project license.
 
----
+______________________________________________________________________
 
 ### AUTOMATED CONTRIBUTIONS (AI / LLM) POLICY
 
 #### AI Use
+
 - It is in everyone's best interest to **not** submit issues, pull requests or feature requests that are AI-generated.
 - All such requests will be closed and submitters will be blocked from the repository.
 
 #### You must...
+
 - Be able to understand and respond to questions relating to the issue or the fix you provide.
 - You *can* use an AI tool for proofreading, translating or understanding the issue's content.
 - You **cannot** use AI tools to generate the issue text, or the issue itself.
 
 #### Pull Requests
+
 - You should be able to explain every part of the code you have written/modified in your PR.
 - If you do not understand your PR, **do not** submit it. You cannot use an AI tool to generate code for you.
 
@@ -95,9 +103,7 @@ The rationale behind this policy is that automated contributions are a waste of 
 
 Additionally, such AI-generated content impedes legitimate issues and feature requests that would add more value to the project.
 
-
----
-
+______________________________________________________________________
 
 ### Reporting Bugs
 
@@ -113,11 +119,11 @@ potential bug as fast as possible.
 - Make sure that you are using the latest version.
 - Determine if your bug is really a bug and not an error on your side e.g. using incompatible
   environment components/versions (Make sure that you have read the
-  [documentation](https://github.com/spotDL/spotify-downloader/). If you are looking for
+  [documentation](index.md). If you are looking for
   support, you might want to check [this section](#i-have-a-question)).
 - To see if other users have experienced (and potentially already solved) the same issue you
   are having, check if there is not already a bug report existing for your bug or error in the
-  [bug tracker](https://github.com/spotDL/spotify-downloader/issues?q=label%3Abug).
+  [bug tracker](https://github.com/mmerghani/linkgo/issues?q=label%3Abug).
 - Also make sure to search the internet (including Stack Overflow) to see if users outside of
   the GitHub community have discussed the issue.
 - Collect information about the bug:
@@ -133,13 +139,13 @@ potential bug as fast as possible.
 #### How Do I Submit a Good Bug Report?
 
 > You must never report security related issues, vulnerabilities or bugs to the issue tracker,
-> or elsewhere in public. Instead sensitive bugs must be sent by Discord to Silverarmor (spotDL Discord Owner).
+> or elsewhere in public. Send them privately to the maintainer instead.
 
 <!-- You may add a PGP key to allow the messages to be sent encrypted as well. -->
 
 We use GitHub issues to track bugs and errors. If you run into an issue with the project:
 
-- Open an [Issue](https://github.com/spotDL/spotify-downloader/issues/new). (Since we can't be
+- Open an [Issue](https://github.com/mmerghani/linkgo/issues/new). (Since we can't be
   sure at this point whether it is a bug or not, we ask you not to talk about a bug yet and not
   to label the issue.)
 - Explain the behavior you would expect and the actual behavior.
@@ -173,9 +179,9 @@ related suggestions.
 #### Before Submitting an Enhancement
 
 - Make sure that you are using the latest version.
-- Read the [documentation](https://github.com/spotDL/spotify-downloader/) carefully and find
+- Read the [documentation](index.md) carefully and find
   out if the functionality is already covered, maybe by an individual configuration.
-- Perform a [search](https://github.com/spotDL/spotify-downloader/issues) to see if the
+- Perform a [search](https://github.com/mmerghani/linkgo/issues) to see if the
   enhancement has already been suggested. If it has, add a comment to the existing issue
   instead of opening a new one.
 - Find out whether your idea fits with the scope and aims of the project. It's up to you to
@@ -189,7 +195,7 @@ related suggestions.
 #### How Do I Submit a Good Enhancement Suggestion?
 
 Enhancement suggestions are tracked as
-[GitHub issues](https://github.com/spotDL/spotify-downloader/issues).
+[GitHub issues](https://github.com/mmerghani/linkgo/issues).
 
 - Use a **clear and descriptive title** for the issue to identify the suggestion.
 - Provide a **step-by-step description of the suggested enhancement** in as many details as
@@ -212,8 +218,8 @@ Enhancement suggestions are tracked as
 Fork the repository on Github and then clone it.
 
 ```bash
-git clone [your username]/spotify-downloader
-cd spotify-downloader
+git clone https://github.com/mmerghani/linkgo
+cd linkgo
 ```
 
 - Install uv
@@ -222,7 +228,7 @@ cd spotify-downloader
   pip install uv
   ```
 
-- Install spotDL in-place
+- Install Linkgo in-place
 
   ```bash
   uv sync
@@ -232,15 +238,19 @@ cd spotify-downloader
 
 === "macOS and Linux"
 
-    ```bash
-    source .venv/bin/activate
-    ```
+````
+```bash
+source .venv/bin/activate
+```
+````
 
 === "Windows"
 
-    ```console
-    .venv\Scripts\activate
-    ```
+````
+```console
+.venv\Scripts\activate
+```
+````
 
 - OR you can prefix all commands with `uv run`
 
