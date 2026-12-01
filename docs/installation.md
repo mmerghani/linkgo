@@ -59,6 +59,29 @@ Then open <http://127.0.0.1:8791>. Press `Ctrl+C` in the terminal to stop the se
 Downloads and saved recordings land in `~/Music`; the import action reads from `~/Downloads`. The
 server only listens on the loopback address, so nothing is exposed to the network.
 
+## Docker (spotDL CLI only)
+
+The repository also ships a `Dockerfile` and `docker-compose.yml` that run the spotDL command line
+in a container. This does **not** serve Linkgo's web page — it is for headless use, or for Linux
+machines that cannot run `Linkgo.app`:
+
+```sh
+PUID=$(id -u) PGID=$(id -g) docker compose build
+docker compose run --rm linkgo "https://open.spotify.com/track/0VjIjW4GlUZAMYd2vXMi3b"
+```
+
+The entrypoint is spotDL's own CLI, so any spotDL operation works (`download`, `sync`, `save`, …).
+Downloads land in the `linkgo_music` volume, mounted at `/music` inside the container. To copy them
+out:
+
+```sh
+docker compose up --no-start linkgo
+docker compose cp linkgo:/music/. ./downloads/
+```
+
+To write straight into a folder instead, replace the volume line in `docker-compose.yml` with
+`- ./music:/music`.
+
 ## Built on spotDL
 
 Linkgo is a front-end built on [spotDL](https://github.com/spotDL/spotify-downloader), the
