@@ -55,7 +55,8 @@ in sync.
 **Import from Downloads** lists audio and video files sitting in `~/Downloads` that Linkgo does not
 have yet. Tick the ones you want and press **Import selected** (up to 20 at a time): they are copied
 into `~/Music`, so the originals stay in Downloads. A file that is already in the library is skipped
-rather than duplicated with a `(2)` suffix.
+rather than duplicated with a `(2)` suffix. The panel opens with the 30 newest files; press **Show
+older files** to load the rest.
 
 This is the quickest way in for files you downloaded by hand, or that a site handed you outside
 Linkgo. The first time, macOS asks whether Linkgo may read your Downloads folder — choose **Allow**,

@@ -553,8 +553,8 @@ async def record_tab(request: Request) -> dict:
 
 
 @app.get("/api/downloads")
-def downloads() -> dict:
-    """Media sitting in ~/Downloads that is not in the library yet."""
+def downloads(limit: int = 30, offset: int = 0) -> dict:
+    """Media sitting in ~/Downloads that is not in the library yet, newest first."""
     if not IMPORT_ROOT.exists():
         raise HTTPException(status_code=404, detail="There is no Downloads folder on this Mac.")
     known = {(Path(row["path"]).name, row["size"]) for row in scan_library()}
@@ -592,7 +592,9 @@ def downloads() -> dict:
         )
 
     found.sort(key=lambda row: row["mtime"], reverse=True)
-    return {"files": found[:30], "total": len(found)}
+    limit = max(1, min(limit, 500))
+    offset = max(0, offset)
+    return {"files": found[offset : offset + limit], "total": len(found), "offset": offset}
 
 
 class ImportRequest(BaseModel):

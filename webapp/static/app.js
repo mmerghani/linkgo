@@ -1028,6 +1028,9 @@ const importsSection = $("imports");
 const importsList = $("imports-list");
 const importsNote = $("imports-note");
 const importButton = $("import-go");
+const importMore = $("import-more");
+let importsShown = 0;
+let importsTotal = 0;
 
 function sizeText(bytes) {
   if (!bytes) return "";
@@ -1035,32 +1038,46 @@ function sizeText(bytes) {
   return megabytes >= 1 ? `${megabytes.toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
-function renderImports(files, total) {
-  if (!files.length) {
-    importsList.innerHTML = "";
-    importsNote.textContent =
-      "Nothing new in Downloads. Save a file there from any site, then open this panel again.";
-    importButton.disabled = true;
-    return;
-  }
-  const all = total || files.length;
-  importsNote.textContent =
-    all > files.length
-      ? `Showing the newest ${files.length} of ${all} files in Downloads that Linkgo does not have yet. Tick what you want, then import; the rest appear once these are in your library.`
-      : `${files.length} file${files.length === 1 ? "" : "s"} in Downloads that Linkgo does not have yet. Tick what you want, then import.`;
-  importButton.disabled = false;
-  importsList.innerHTML = files
-    .map(
-      (file) => `
+function importRow(file) {
+  return `
       <li class="import-row">
         <label>
           <input type="checkbox" name="import-file" value="${escapeHtml(file.name)}"${file.kind === "audio" ? " checked" : ""}>
           <span class="import-name">${escapeHtml(file.name)}</span>
           <span class="import-meta">${file.kind} · ${sizeText(file.size)}</span>
         </label>
-      </li>`
-    )
-    .join("");
+      </li>`;
+}
+
+function syncImportsNote() {
+  if (!importsTotal) {
+    importsNote.textContent =
+      "Nothing new in Downloads. Save a file there from any site, then open this panel again.";
+    importButton.disabled = true;
+    importMore.hidden = true;
+    return;
+  }
+  importsNote.textContent =
+    importsShown < importsTotal
+      ? `Showing ${importsShown} of ${importsTotal} files in Downloads that Linkgo does not have yet. Tick what you want, then import.`
+      : `${importsTotal} file${importsTotal === 1 ? "" : "s"} in Downloads that Linkgo does not have yet. Tick what you want, then import.`;
+  importButton.disabled = false;
+  const older = importsTotal - importsShown;
+  importMore.hidden = older <= 0;
+  importMore.textContent = `Show ${older} older file${older === 1 ? "" : "s"}`;
+}
+
+function renderImports(files, total, append = false) {
+  importsTotal = total || files.length;
+  if (!append || !importsTotal) {
+    importsList.innerHTML = "";
+    importsShown = 0;
+  }
+  if (importsTotal) {
+    importsList.insertAdjacentHTML("beforeend", files.map(importRow).join(""));
+    importsShown += files.length;
+  }
+  syncImportsNote();
 }
 
 async function openImports() {
@@ -1072,7 +1089,7 @@ async function openImports() {
     const response = await fetch("/api/downloads");
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.detail || "Could not read Downloads.");
-    renderImports(data.files || [], data.total);
+    renderImports(data.files || [], data.total, false);
   } catch (err) {
     importsList.innerHTML = "";
     importsNote.textContent = err.message || "Could not read Downloads.";
@@ -1085,6 +1102,20 @@ $("import-downloads").addEventListener("click", () => {
 
 $("import-close").addEventListener("click", () => {
   importsSection.hidden = true;
+});
+
+importMore.addEventListener("click", async () => {
+  importMore.disabled = true;
+  try {
+    const response = await fetch(`/api/downloads?offset=${importsShown}`);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || "Could not read Downloads.");
+    renderImports(data.files || [], data.total, true);
+  } catch (err) {
+    importsNote.textContent = err.message || "Could not read Downloads.";
+  } finally {
+    importMore.disabled = false;
+  }
 });
 
 importButton.addEventListener("click", async () => {
