@@ -40,6 +40,15 @@ on run
 		return
 	end if
 
+	-- Ask for Downloads access while this applet is the front process: macOS attributes
+	-- the permission to Linkgo's bundle, and the server it spawns inherits it.
+	if not my downloadsReadable() then
+		set answer to display dialog "Linkgo needs permission to read your Downloads folder so Import from Downloads can list files." & return & return & "Open System Settings › Privacy & Security › Files and Folders and switch Linkgo on." buttons {"Open Settings", "Continue"} default button "Open Settings" with title "Linkgo" with icon caution
+		if button returned of answer is "Open Settings" then
+			open location "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders"
+		end if
+	end if
+
 	try
 		do shell script "cd " & quoted form of projectPath & " ; nohup " & quoted form of pythonBin & " " & quoted form of serverFile & " >> " & quoted form of logPath & " 2>&1 & echo $! > " & quoted form of pidPath
 	on error errText
@@ -71,6 +80,15 @@ on projectDirectory()
 	end if
 	return ""
 end projectDirectory
+
+on downloadsReadable()
+	try
+		do shell script "ls " & quoted form of (POSIX path of (path to downloads folder)) & " > /dev/null"
+		return true
+	on error
+		return false
+	end try
+end downloadsReadable
 
 on serverUp()
 	try

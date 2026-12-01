@@ -561,6 +561,13 @@ def downloads() -> dict:
     found: List[dict] = []
     try:
         entries = list(IMPORT_ROOT.iterdir())
+    except PermissionError:
+        raise HTTPException(
+            status_code=403,
+            detail=
+            "macOS is blocking access to your Downloads folder. Open System Settings › Privacy & "
+            "Security › Files and Folders, switch Linkgo on, then open this panel again.",
+        )
     except OSError as exc:
         raise HTTPException(status_code=400, detail=f"Could not read Downloads: {exc}")
 

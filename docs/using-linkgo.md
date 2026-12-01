@@ -59,4 +59,5 @@ rather than duplicated with a `(2)` suffix.
 
 This is the quickest way in for files you downloaded by hand, or that a site handed you outside
 Linkgo. The first time, macOS asks whether Linkgo may read your Downloads folder — choose **Allow**,
-or the panel stays empty.
+or the panel stays empty. If it was refused once, switch Linkgo on under System Settings › Privacy &
+Security › Files and Folders.
