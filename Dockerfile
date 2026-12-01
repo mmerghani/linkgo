@@ -1,6 +1,6 @@
 # Runs the spotDL command line that Linkgo bundles in its environment.
 # spotDL is MIT-licensed: https://github.com/spotDL/spotify-downloader — see LICENSE.
-FROM python:3.14-slim-bookworm
+FROM python:3.15-slim-bookworm
 
 LABEL maintainer="Tzur Soffer"
 
