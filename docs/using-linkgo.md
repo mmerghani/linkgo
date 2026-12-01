@@ -58,4 +58,5 @@ into `~/Music`, so the originals stay in Downloads. A file that is already in th
 rather than duplicated with a `(2)` suffix.
 
 This is the quickest way in for files you downloaded by hand, or that a site handed you outside
-Linkgo.
+Linkgo. The first time, macOS asks whether Linkgo may read your Downloads folder — choose **Allow**,
+or the panel stays empty.
