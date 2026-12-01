@@ -1,0 +1,86 @@
+-- Linkgo launcher (macOS applet)
+--
+-- Double-click Linkgo.app to:
+--   1. start webapp/server.py in the background (detached, survives the app closing)
+--   2. open http://127.0.0.1:8791 in your default browser
+--
+-- Double-click again while it is running: it just reopens the page.
+-- To stop the server, use the Quit Linkgo button in the page itself.
+-- Everything is done through the app and the browser — no terminal window, ever.
+--
+-- Rebuild after editing: sh webapp/build_app.sh
+
+property portNumber : 8791
+property fallbackProjectPath : "/Users/morgan/spotify-downloader"
+
+on run
+	set supportPath to (POSIX path of (path to application support folder from user domain)) & "Linkgo"
+	try
+		do shell script "mkdir -p " & quoted form of supportPath
+	end try
+	set logPath to supportPath & "/server.log"
+	set pidPath to supportPath & "/server.pid"
+
+	if my serverUp() then
+		open location "http://127.0.0.1:" & portNumber & "/"
+		return
+	end if
+
+	set projectPath to my projectDirectory()
+	set pythonBin to projectPath & "/.venv/bin/python"
+	set serverFile to projectPath & "/webapp/server.py"
+
+	if not my fileExists(pythonBin) then
+		display dialog "Linkgo cannot find its Python environment." & return & return & "Looked for:" & return & pythonBin & return & return & "Keep Linkgo.app inside the spotify-downloader folder." buttons {"OK"} default button 1 with title "Linkgo" with icon stop
+		return
+	end if
+
+	try
+		do shell script "cd " & quoted form of projectPath & " ; nohup " & quoted form of pythonBin & " " & quoted form of serverFile & " >> " & quoted form of logPath & " 2>&1 & echo $! > " & quoted form of pidPath
+	on error errText
+		display dialog "Linkgo could not start." & return & return & errText buttons {"OK"} default button 1 with title "Linkgo" with icon stop
+		return
+	end try
+
+	set ready to false
+	repeat 30 times
+		if my serverUp() then
+			set ready to true
+			exit repeat
+		end if
+		delay 0.5
+	end repeat
+
+	if ready then
+		open location "http://127.0.0.1:" & portNumber & "/"
+	else
+		display dialog "Linkgo did not answer on port " & portNumber & "." & return & return & "Log file:" & return & logPath buttons {"OK"} default button 1 with title "Linkgo" with icon stop
+	end if
+end run
+
+on projectDirectory()
+	set appPath to POSIX path of (path to me)
+	set parentPath to do shell script "dirname " & quoted form of appPath
+	if my fileExists(parentPath & "/.venv/bin/python") then
+		return parentPath
+	end if
+	return fallbackProjectPath
+end projectDirectory
+
+on serverUp()
+	try
+		set httpCode to do shell script "/usr/bin/curl -s -m 2 -o /dev/null -w '%{http_code}' http://127.0.0.1:" & portNumber & "/"
+		return (httpCode is "200")
+	on error
+		return false
+	end try
+end serverUp
+
+on fileExists(posixPath)
+	try
+		do shell script "test -x " & quoted form of posixPath
+		return true
+	on error
+		return false
+	end try
+end fileExists
