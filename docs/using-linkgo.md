@@ -37,6 +37,8 @@ too, and anything Linkgo downloads appears without a refresh.
   as long as you are not typing in a field.
 - Each row has a folder button that reveals the file in Finder.
 
+![The Linkgo library: rows with cover art, titles, artists and durations, the filter box, and the player bar playing Ya Njoom](images/linkgo-library.png)
+
 ## Renaming
 
 The pencil button on a row opens two fields:

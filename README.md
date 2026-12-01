@@ -26,6 +26,19 @@ so headphones and speaker volume make no difference.
 
 ![The Linkgo page: a paste field with Audio and Video modes, the Record a Tab panel open, and the player bar at the bottom](docs/images/linkgo-app.png)
 
+## Library and player
+
+Linkgo is also the player for what it downloads. Everything in `~/Music` is the library, newest
+first, with cover art, artist, album and duration; a file added by hand shows up the same way.
+
+- Click a row to play it; videos open in a floating player instead of the bottom bar.
+- Filter by title, artist or album as you type.
+- The bar has shuffle, previous/next, play/pause, repeat (off / all / one), a seek slider and a live
+  level meter. <kbd>Space</kbd> toggles playback and <kbd>←</kbd> / <kbd>→</kbd> jump five seconds.
+- Each row can be renamed in place or revealed in Finder.
+
+![The Linkgo library: rows with cover art, titles, artists and durations, the filter box, and the player bar playing Ya Njoom](docs/images/linkgo-library.png)
+
 ## Requirements
 
 - macOS (the `Linkgo.app` launcher is a macOS applet)
