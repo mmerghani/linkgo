@@ -231,7 +231,7 @@ function rowMarkup(item) {
             <path d="${PENCIL_ICON}" fill="currentColor"/>
           </svg>
         </button>
-        <button class="row-play" type="button" aria-label="Play ${escapeHtml(item.title)}">
+        <button class="row-play" type="button" data-title="${escapeHtml(item.title)}" aria-label="Play ${escapeHtml(item.title)}">
           <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
             <path d="${PLAY_ICON}" fill="currentColor"/>
           </svg>
@@ -252,6 +252,7 @@ function visibleItems() {
 function renderLibrary() {
   const items = visibleItems();
   trackList.innerHTML = items.map(rowMarkup).join("");
+  paintRowPlayState();
 
   if (!state.items.length) {
     emptyNote.hidden = false;
@@ -401,6 +402,24 @@ function currentMedia() {
 function setTransport(playing) {
   playShape.setAttribute("d", playing ? PAUSE_ICON : PLAY_ICON);
   playButton.setAttribute("aria-label", playing ? "Pause" : "Play");
+  paintRowPlayState();
+}
+
+/* The row button mirrors the transport: pause on the track that is actually
+   sounding, play everywhere else. */
+function paintRowPlayState() {
+  const media = currentMedia();
+  const running = Boolean(media) && !media.paused;
+  const current = state.playing ? encodeURIComponent(state.playing.path) : null;
+  Array.from(trackList.querySelectorAll(".row-play")).forEach((button) => {
+    const row = button.closest(".row");
+    const isCurrent = Boolean(current) && Boolean(row) && row.dataset.path === current;
+    const showPause = isCurrent && running;
+    const shape = button.querySelector("path");
+    if (shape) shape.setAttribute("d", showPause ? PAUSE_ICON : PLAY_ICON);
+    const title = isCurrent ? state.playing.title : button.dataset.title || "";
+    button.setAttribute("aria-label", `${showPause ? "Pause" : "Play"} ${title}`.trim());
+  });
 }
 
 function startItem(item, autoplay = true, remember = true) {
@@ -438,6 +457,7 @@ function startItem(item, autoplay = true, remember = true) {
   Array.from(trackList.children).forEach((row) => {
     row.classList.toggle("is-playing", row.dataset.path === encodeURIComponent(item.path));
   });
+  paintRowPlayState();
 }
 
 function togglePlayback() {
