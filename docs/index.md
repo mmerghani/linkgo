@@ -8,6 +8,8 @@
 
 It runs entirely on your machine, only listens on `127.0.0.1:8791`, and needs no account.
 
+![The Linkgo page: a paste field with Audio and Video modes, the Record a Tab panel open, and the player bar at the bottom](images/linkgo-app.webp)
+
 ## Setup
 
 See **[Linkgo setup](installation.md)** for requirements, installing with `uv`, building and running `Linkgo.app`, running the server by hand, and where files end up.

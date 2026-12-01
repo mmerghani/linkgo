@@ -1,3 +1,5 @@
+<p align="center"><img src="webapp/icon-1024.png" width="104" height="104" alt="Linkgo app icon"></p>
+
 # Linkgo
 
 **Linkgo** is a small local web app for downloading music and video from links you paste.
@@ -7,6 +9,8 @@
 - Downloads land in `~/Music`, where Linkgo shows them as a library you can play, rename in place and open in Finder. Existing files can be imported from `~/Downloads`, and audio captured from a browser tab can be saved as a tagged mp3.
 
 The app runs entirely on your machine and only listens on `127.0.0.1:8791` — nothing is uploaded anywhere and there is no account.
+
+![The Linkgo page: a paste field with Audio and Video modes, the Record a Tab panel open, and the player bar at the bottom](docs/images/linkgo-app.webp)
 
 [![Docs](https://img.shields.io/badge/docs-mmerghani.github.io%2Flinkgo-blue?style=flat-square)](https://mmerghani.github.io/linkgo/)
 
