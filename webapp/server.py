@@ -60,7 +60,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "21"
+UI_VERSION = "23"
 
 
 # --------------------------------------------------------------------------- #
@@ -70,6 +70,7 @@ UI_VERSION = "21"
 _cache: Dict[str, dict] = {}
 _cache_lock = threading.Lock()
 _scan_lock = threading.Lock()
+SETTINGS_PATH = Path.home() / "Library" / "Application Support" / "Linkgo" / "settings.json"
 
 # The state before the most recent tag edit, so one click can put it back.
 UNDO_LOCK = threading.Lock()
@@ -356,52 +357,89 @@ def _cover_bytes(path: Path) -> Optional[tuple]:
     return None
 
 
+def load_settings() -> dict:
+    try:
+        data = json.loads(SETTINGS_PATH.read_text(encoding="utf-8"))
+    except Exception:
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    excluded = [item for item in data.get("excluded_folders", []) if isinstance(item, str)]
+    return {"excluded_folders": excluded}
+
+
+def save_settings(settings: dict) -> None:
+    SETTINGS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    SETTINGS_PATH.write_text(json.dumps(settings, indent=2), encoding="utf-8")
+
+
+def _excluded_paths() -> List[Path]:
+    """Folders under ~/Music that the user has switched out of the library."""
+    root = MUSIC_ROOT.resolve()
+    found: List[Path] = []
+    for item in load_settings()["excluded_folders"]:
+        candidate = (MUSIC_ROOT / item).resolve()
+        if candidate != root and root in candidate.parents:
+            found.append(candidate)
+    return found
+
+
+def _is_excluded(path: Path, excluded: List[Path]) -> bool:
+    resolved = path.resolve()
+    return any(resolved == entry or entry in resolved.parents for entry in excluded)
+
+
 def scan_library() -> List[dict]:
     items: List[dict] = []
     if not MUSIC_ROOT.exists():
         return items
+    excluded = _excluded_paths()
+    root = MUSIC_ROOT.resolve()
 
     with _scan_lock:
         seen = 0
-        for path in MUSIC_ROOT.rglob("*"):
-            if seen >= SCAN_LIMIT:
-                break
-            if path.suffix.lower() not in MEDIA_EXT:
-                continue
-            try:
-                if not path.is_file():
+        for dirpath, dirnames, filenames in os.walk(MUSIC_ROOT):
+            folder = Path(dirpath)
+            dirnames[:] = sorted(
+                name for name in dirnames if not _is_excluded(folder / name, excluded)
+            )
+            for name in sorted(filenames):
+                if seen >= SCAN_LIMIT:
+                    break
+                path = folder / name
+                if path.suffix.lower() not in MEDIA_EXT:
                     continue
-                stat = path.stat()
-            except OSError:
-                continue
-            seen += 1
+                try:
+                    stat = path.stat()
+                except OSError:
+                    continue
+                seen += 1
 
-            key = str(path)
-            with _cache_lock:
-                cached = _cache.get(key)
-            if cached and cached["mtime"] == stat.st_mtime and cached["size"] == stat.st_size:
-                items.append(cached)
-                continue
+                key = str(path)
+                with _cache_lock:
+                    cached = _cache.get(key)
+                if cached and cached["mtime"] == stat.st_mtime and cached["size"] == stat.st_size:
+                    items.append(cached)
+                    continue
 
-            parent = path.parent
-            tags = _read_tags(path)
-            record = {
-                "path": str(path.relative_to(MUSIC_ROOT)),
-                "name": path.name,
-                "title": tags["title"] or path.stem,
-                "artist": tags["artist"] or (parent.name if parent != MUSIC_ROOT else ""),
-                "album": tags["album"] or "",
-                "duration": tags["duration"],
-                "size": stat.st_size,
-                "mtime": stat.st_mtime,
-                "kind": "video" if path.suffix.lower() in VIDEO_EXT else "audio",
-                "cover": tags["cover"],
-                "year": tags["year"] or "",
-                "track": tags["track"] or "",
-            }
-            with _cache_lock:
-                _cache[key] = record
-            items.append(record)
+                tags = _read_tags(path)
+                record = {
+                    "path": str(path.relative_to(MUSIC_ROOT)),
+                    "name": path.name,
+                    "title": tags["title"] or path.stem,
+                    "artist": tags["artist"] or (folder.name if folder != root else ""),
+                    "album": tags["album"] or "",
+                    "duration": tags["duration"],
+                    "size": stat.st_size,
+                    "mtime": stat.st_mtime,
+                    "kind": "video" if path.suffix.lower() in VIDEO_EXT else "audio",
+                    "cover": tags["cover"],
+                    "year": tags["year"] or "",
+                    "track": tags["track"] or "",
+                }
+                with _cache_lock:
+                    _cache[key] = record
+                items.append(record)
 
     items.sort(key=lambda row: row["mtime"], reverse=True)
     return items
@@ -649,9 +687,161 @@ def state() -> dict:
     }
 
 
+class FolderToggle(BaseModel):
+    path: str = ""
+    included: bool = True
+
+
+class TrashRequest(BaseModel):
+    paths: List[str] = []
+
+
 @app.get("/api/library")
 def library() -> dict:
     return {"items": scan_library()}
+
+
+@app.get("/api/folders")
+def folders() -> dict:
+    """Folders inside ~/Music that hold media, and whether the library scans them."""
+    root = MUSIC_ROOT.resolve()
+    excluded = _excluded_paths()
+    totals: Dict[str, int] = {}
+    if MUSIC_ROOT.exists():
+        for dirpath, _dirnames, filenames in os.walk(MUSIC_ROOT):
+            folder = Path(dirpath)
+            count = sum(1 for name in filenames if Path(name).suffix.lower() in MEDIA_EXT)
+            if not count:
+                continue
+            node = folder.relative_to(MUSIC_ROOT)
+            while True:  # count towards this folder and every folder above it
+                totals[str(node)] = totals.get(str(node), 0) + count
+                if str(node) == ".":
+                    break
+                node = node.parent
+
+    rows: List[dict] = []
+    for rel, count in totals.items():
+        if rel == ".":
+            continue
+        folder = (MUSIC_ROOT / rel).resolve()
+        own = folder in excluded
+        inherited = not own and _is_excluded(folder, excluded)
+        rows.append(
+            {
+                "path": rel,
+                "count": count,
+                "included": not own and not inherited,
+                "inherited": inherited,
+            }
+        )
+    rows.sort(key=lambda row: row["path"].lower())
+    return {"root": str(MUSIC_ROOT), "folders": rows}
+
+
+@app.post("/api/folders")
+def toggle_folder(payload: FolderToggle) -> dict:
+    """Include or exclude a folder (and everything under it) from the library."""
+    root = MUSIC_ROOT.resolve()
+    target = (MUSIC_ROOT / payload.path).resolve()
+    if target == root or root not in target.parents:
+        raise HTTPException(status_code=400, detail="That folder is outside the music folder.")
+    if not target.is_dir():
+        raise HTTPException(status_code=404, detail="That folder is not there any more.")
+
+    settings = load_settings()
+    kept = []
+    for item in settings["excluded_folders"]:
+        candidate = (MUSIC_ROOT / item).resolve()
+        if candidate == target or target in candidate.parents:
+            continue  # covered by the new answer
+        kept.append(item)
+    if not payload.included:
+        kept.append(str(target.relative_to(root)))
+    settings["excluded_folders"] = sorted(set(kept))
+    save_settings(settings)
+    with _cache_lock:
+        _cache.clear()
+    return {"ok": True, "included": payload.included}
+
+
+def _file_digest(path: Path, chunk: int = 1 << 20) -> Optional[str]:
+    digest = hashlib.sha1()
+    try:
+        with path.open("rb") as handle:
+            for block in iter(lambda: handle.read(chunk), b""):
+                digest.update(block)
+    except OSError:
+        return None
+    return digest.hexdigest()
+
+
+@app.get("/api/duplicates")
+def duplicates() -> dict:
+    """Group library files that are the same audio: identical bytes first, then
+    same title and length."""
+    items = scan_library()
+    groups: List[dict] = []
+    claimed = set()
+
+    by_digest: Dict[tuple, List[dict]] = {}
+    for item in items:
+        digest = _file_digest(MUSIC_ROOT / item["path"])
+        if digest is None:
+            continue
+        by_digest.setdefault((item["size"], digest), []).append(item)
+    for rows in by_digest.values():
+        if len(rows) < 2:
+            continue
+        rows.sort(key=lambda row: (row["path"].count("/"), row["path"]))
+        groups.append({"reason": "identical", "files": rows})
+        claimed.update(row["path"] for row in rows)
+
+    by_song: Dict[tuple, List[dict]] = {}
+    for item in items:
+        if item["path"] in claimed or item["kind"] != "audio":
+            continue
+        length = round(item["duration"] or 0)
+        title = re.sub(r"[^a-z0-9]+", " ", (item["title"] or "").lower()).strip()
+        if length <= 0 or not title:
+            continue
+        by_song.setdefault((title, length), []).append(item)
+    for rows in by_song.values():
+        if len(rows) < 2:
+            continue
+        rows.sort(key=lambda row: row["path"])
+        groups.append({"reason": "similar", "files": rows})
+
+    groups.sort(key=lambda group: -len(group["files"]))
+    return {"groups": groups, "scanned": len(items)}
+
+
+@app.post("/api/trash")
+def trash_files(payload: TrashRequest) -> dict:
+    """Move files to the macOS Trash, where they can still be recovered."""
+    binning = Path.home() / ".Trash"
+    binning.mkdir(parents=True, exist_ok=True)
+    moved: List[str] = []
+    for rel in payload.paths:
+        target = safe_path(rel)
+        if target == MUSIC_ROOT or not target.is_file():
+            continue
+        destination = binning / target.name
+        counter = 2
+        while destination.exists():
+            destination = binning / f"{target.stem} {counter}{target.suffix}"
+            counter += 1
+        try:
+            shutil.move(str(target), str(destination))
+        except OSError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Could not move {target.name} to the Trash: {exc}",
+            )
+        with _cache_lock:
+            _cache.pop(str(target), None)
+        moved.append(target.name)
+    return {"ok": True, "moved": moved}
 
 
 @app.post("/api/record")

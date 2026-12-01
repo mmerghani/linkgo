@@ -1324,6 +1324,7 @@ function renderImports(files, total, append = false) {
 }
 
 async function openImports() {
+  closePanels();
   importsSection.hidden = false;
   importsList.innerHTML = `<li class="import-row import-empty">Reading Downloads…</li>`;
   importsNote.textContent = "Audio and video in your Downloads folder that Linkgo does not have yet.";
@@ -1345,6 +1346,165 @@ $("import-downloads").addEventListener("click", () => {
 
 $("import-close").addEventListener("click", () => {
   importsSection.hidden = true;
+});
+
+/* ------------------------------------------------------- library folders */
+
+const foldersSection = $("folders");
+const foldersList = $("folders-list");
+const foldersNote = $("folders-note");
+const duplicatesSection = $("duplicates");
+const duplicatesList = $("duplicates-list");
+const duplicatesNote = $("duplicates-note");
+const duplicatesTrash = $("duplicates-trash");
+
+function closePanels() {
+  importsSection.hidden = true;
+  foldersSection.hidden = true;
+  duplicatesSection.hidden = true;
+}
+
+function folderRow(folder) {
+  const count = Number(folder.count) || 0;
+  return `
+      <li class="import-row">
+        <label>
+          <input type="checkbox" name="library-folder" value="${escapeHtml(folder.path)}"${folder.included ? " checked" : ""}${folder.inherited ? " disabled" : ""}>
+          <span class="import-name">${escapeHtml(folder.path)}</span>
+          <span class="import-meta">${count} file${count === 1 ? "" : "s"}</span>
+        </label>
+      </li>`;
+}
+
+async function openFolders() {
+  closePanels();
+  foldersSection.hidden = false;
+  foldersList.innerHTML = "";
+  foldersNote.textContent = "Reading folders…";
+  try {
+    const response = await fetch("/api/folders");
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || "Could not read the folders.");
+    const rows = data.folders || [];
+    foldersNote.textContent = rows.length
+      ? "Folders under ~/Music that hold audio or video. Untick one to leave it — and everything inside it — out of the library."
+      : "Nothing but files at the top of ~/Music, so there is no folder to switch off.";
+    foldersList.innerHTML = rows.map(folderRow).join("");
+  } catch (err) {
+    foldersNote.textContent = err.message || "Could not read the folders.";
+  }
+}
+
+foldersList.addEventListener("change", async (event) => {
+  const input = event.target.closest('input[name="library-folder"]');
+  if (!input) return;
+  input.disabled = true;
+  try {
+    const response = await fetch("/api/folders", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: input.value, included: input.checked }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || "Could not change that folder.");
+    await loadLibrary();
+    await openFolders();
+  } catch (err) {
+    input.checked = !input.checked;
+    input.disabled = false;
+    foldersNote.textContent = err.message || "Could not change that folder.";
+  }
+});
+
+$("open-folders").addEventListener("click", openFolders);
+$("folders-close").addEventListener("click", () => {
+  foldersSection.hidden = true;
+});
+
+/* ------------------------------------------------------------ duplicates */
+
+function duplicateRow(file) {
+  const megabytes = (file.size || 0) / (1024 * 1024);
+  const size = megabytes >= 1 ? `${megabytes.toFixed(1)} MB` : `${Math.max(1, Math.round(megabytes * 1024))} KB`;
+  const who = file.artist ? `${escapeHtml(file.artist)} · ` : "";
+  return `
+      <li class="dup-row">
+        <label>
+          <input type="checkbox" name="duplicate-file" value="${escapeHtml(file.path)}">
+          <span class="import-name">${escapeHtml(file.path)}</span>
+          <span class="import-meta">${who}${size}</span>
+        </label>
+      </li>`;
+}
+
+function duplicateGroup(group) {
+  const files = group.files || [];
+  const reason = group.reason === "identical" ? "identical files" : "same title and length";
+  return `
+      <li class="dup-group">
+        <p class="dup-head">${files.length} copies · ${reason}</p>
+        <ul class="dup-files">${files.map(duplicateRow).join("")}</ul>
+      </li>`;
+}
+
+function paintTrashButton() {
+  const count = duplicatesList.querySelectorAll('input[name="duplicate-file"]:checked').length;
+  duplicatesTrash.disabled = count === 0;
+  duplicatesTrash.textContent = count
+    ? `Move ${count} file${count === 1 ? "" : "s"} to Trash`
+    : "Move selected to Trash";
+}
+
+async function openDuplicates() {
+  closePanels();
+  duplicatesSection.hidden = false;
+  duplicatesList.innerHTML = "";
+  duplicatesTrash.disabled = true;
+  duplicatesNote.textContent = "Comparing files…";
+  try {
+    const response = await fetch("/api/duplicates");
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || "Could not look for duplicates.");
+    const groups = data.groups || [];
+    duplicatesNote.textContent = groups.length
+      ? `${groups.length} group${groups.length === 1 ? "" : "s"} across ${data.scanned} files. Tick the copies to remove; they go to the Trash, so nothing is lost.`
+      : `No duplicates among ${data.scanned} files.`;
+    duplicatesList.innerHTML = groups.map(duplicateGroup).join("");
+    paintTrashButton();
+  } catch (err) {
+    duplicatesNote.textContent = err.message || "Could not look for duplicates.";
+  }
+}
+
+duplicatesList.addEventListener("change", paintTrashButton);
+
+duplicatesTrash.addEventListener("click", async () => {
+  const paths = [...duplicatesList.querySelectorAll('input[name="duplicate-file"]:checked')].map(
+    (input) => input.value
+  );
+  if (!paths.length) return;
+  duplicatesTrash.disabled = true;
+  try {
+    const response = await fetch("/api/trash", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ paths }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || "Could not move those files.");
+    const moved = (data.moved || []).length;
+    flash(`Moved ${moved} file${moved === 1 ? "" : "s"} to the Trash.`, false);
+    await loadLibrary();
+    await openDuplicates();
+  } catch (err) {
+    flash(err.message || "Could not move those files.");
+    duplicatesTrash.disabled = false;
+  }
+});
+
+$("open-duplicates").addEventListener("click", openDuplicates);
+$("duplicates-close").addEventListener("click", () => {
+  duplicatesSection.hidden = true;
 });
 
 importMore.addEventListener("click", async () => {

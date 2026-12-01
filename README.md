@@ -39,6 +39,9 @@ first, with cover art, artist, album and duration; a file added by hand shows up
   last edit can be undone with one click. Every row can also be revealed in Finder.
 - Lyrics: the lines button in the player fetches time-synced lyrics from LRCLIB and scrolls them above
   the player, with a local cache so they still show offline.
+- Choose which folders under `~/Music` count as the library (Music.app keeps its own copies in
+  `~/Music/Music/Media.localized`), and find duplicates — identical files or the same title and length
+  — to clear out with a move to the Trash.
 
 ![The Linkgo library: rows with cover art, titles, artists and durations, the filter box, and the player bar playing Ya Njoom](docs/images/linkgo-library.png)
 

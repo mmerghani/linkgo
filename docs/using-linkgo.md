@@ -39,6 +39,25 @@ too, and anything Linkgo downloads appears without a refresh.
 
 ![The Linkgo library: rows with cover art, titles, artists and durations, the filter box, and the player bar playing Ya Njoom](images/linkgo-library.png)
 
+## Library folders
+
+Linkgo scans `~/Music` and everything under it, which on a Mac usually includes the copies Music.app
+keeps in `~/Music/Music/Media.localized` — the same songs, listed twice. **Folders** in the header
+lists every folder that holds audio or video, with how many files it contributes. Untick one to leave
+it, and everything inside it, out of the library; each folder shows its whole subtree, so unticking
+`Music` hides every copy inside it at once, and the folders underneath grey out because they follow.
+
+The choice is saved in `~/Library/Application Support/Linkgo/settings.json` and deletes nothing —
+tick the box again to bring the files back.
+
+## Duplicates
+
+**Duplicates** groups library files that are the same audio: first those with identical bytes, then
+those with the same title and length, which catches a re-encode or an mp3 sitting next to its mp4.
+Tick the copies you do not want and press **Move N files to Trash**: they go to the macOS Trash, where
+Finder would have put them, so nothing is lost until you empty it. The groups refresh after each
+clean-up.
+
 ## Lyrics
 
 While a track plays, the lines button in the player looks the song up on [LRCLIB](https://lrclib.net), a
