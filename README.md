@@ -37,6 +37,8 @@ first, with cover art, artist, album and duration; a file added by hand shows up
   level meter. <kbd>Space</kbd> toggles playback and <kbd>←</kbd> / <kbd>→</kbd> jump five seconds.
 - Each row's tags — title, artist, album, year, track and cover art — can be edited in place, and the
   last edit can be undone with one click. Every row can also be revealed in Finder.
+- Lyrics: the lines button in the player fetches time-synced lyrics from LRCLIB and scrolls them above
+  the player, with a local cache so they still show offline.
 
 ![The Linkgo library: rows with cover art, titles, artists and durations, the filter box, and the player bar playing Ya Njoom](docs/images/linkgo-library.png)
 

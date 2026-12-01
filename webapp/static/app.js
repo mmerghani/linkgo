@@ -23,6 +23,12 @@ const trackList = $("tracks");
 const emptyNote = $("empty");
 const filterInput = $("filter");
 const undoButton = $("undo-edit");
+const lyricsSection = $("lyrics");
+const lyricsLines = $("lyrics-lines");
+const lyricsStatus = $("lyrics-status");
+const lyricsTitle = $("lyrics-title");
+const lyricsToggle = $("lyrics-toggle");
+const lyricsClose = $("lyrics-close");
 const audioEl = $("audio");
 const videoEl = $("video");
 const videoSurface = $("video-surface");
@@ -487,6 +493,7 @@ function startItem(item, autoplay = true, remember = true) {
 
   videoSurface.hidden = item.kind !== "video";
   state.playing = item;
+  loadLyrics(item);
 
   nowTitle.textContent = item.title;
   nowMeta.textContent = [item.artist, item.album].filter(Boolean).join(" — ") || item.name;
@@ -635,6 +642,97 @@ function paintRepeat() {
   repeatButton.title = `Repeat: ${state.repeat}`;
 }
 
+/* --------------------------------------------------------------- lyrics */
+
+let lyricsPreferred = true;
+let lyricsCurrentLine = -1;
+let lyricsTimes = [];
+let lyricsRequest = 0;
+
+function setLyricsOpen(open) {
+  lyricsPreferred = open;
+  lyricsSection.hidden = !open;
+  lyricsToggle.setAttribute("aria-pressed", String(open));
+  lyricsToggle.setAttribute("aria-label", open ? "Hide lyrics" : "Show lyrics");
+  lyricsToggle.disabled = !state.playing;
+}
+
+function paintLyrics(time) {
+  if (lyricsSection.hidden || !lyricsTimes.length) return;
+  let index = -1;
+  for (let cursor = 0; cursor < lyricsTimes.length; cursor += 1) {
+    if (lyricsTimes[cursor] <= time + 0.25) index = cursor;
+    else break;
+  }
+  if (index === lyricsCurrentLine) return;
+  const rows = lyricsLines.children;
+  if (rows[lyricsCurrentLine]) rows[lyricsCurrentLine].classList.remove("is-current");
+  lyricsCurrentLine = index;
+  if (rows[index]) {
+    rows[index].classList.add("is-current");
+    rows[index].scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+}
+
+async function loadLyrics(item) {
+  const ticket = (lyricsRequest += 1);
+  lyricsTimes = [];
+  lyricsCurrentLine = -1;
+  lyricsLines.innerHTML = "";
+  lyricsTitle.textContent = item.title;
+  lyricsStatus.textContent = "Looking for lyrics…";
+  lyricsToggle.disabled = false;
+  try {
+    const response = await fetch(`/api/lyrics?path=${encodeURIComponent(item.path)}`);
+    const data = await response.json().catch(() => ({}));
+    if (ticket !== lyricsRequest) return;
+    if (!response.ok) throw new Error(data.detail || "Could not look up lyrics.");
+    if (!data.found) {
+      lyricsStatus.textContent =
+        data.reason === "offline"
+          ? "Could not reach LRCLIB, and this track is not in the offline cache."
+          : data.reason === "no-artist"
+            ? "Linkgo needs an artist tag to find lyrics."
+            : "No lyrics found for this track.";
+      lyricsSection.hidden = true;
+      lyricsToggle.setAttribute("aria-pressed", "false");
+      lyricsToggle.setAttribute("aria-label", "Show lyrics");
+      return;
+    }
+    const plain = (data.plain || "").split("\n");
+    const lines = data.synced ? data.lines : plain;
+    lyricsTimes = data.synced ? data.lines.map((line) => line.time) : [];
+    lyricsLines.innerHTML = lines
+      .map((line) => `<li>${escapeHtml((data.synced ? line.text : line) || "♪")}</li>`)
+      .join("");
+    lyricsStatus.textContent = data.synced
+      ? `${data.artist || item.artist} · ${data.title || item.title} — synced lyrics from ${data.source || "LRCLIB"}.`
+      : `${data.artist || item.artist} · ${data.title || item.title} — lyrics from ${data.source || "LRCLIB"} (not time-synced).`;
+    setLyricsOpen(lyricsPreferred);
+    paintLyrics(currentMedia() ? currentMedia().currentTime : 0);
+  } catch (err) {
+    if (ticket !== lyricsRequest) return;
+    lyricsStatus.textContent = err.message || "Could not look up lyrics.";
+    lyricsSection.hidden = true;
+    lyricsToggle.setAttribute("aria-pressed", "false");
+  }
+}
+
+lyricsToggle.addEventListener("click", () => {
+  if (!lyricsSection.hidden) {
+    setLyricsOpen(false);
+    return;
+  }
+  if (!lyricsLines.children.length && state.playing) {
+    loadLyrics(state.playing);
+    return;
+  }
+  setLyricsOpen(true);
+  paintLyrics(currentMedia() ? currentMedia().currentTime : 0);
+});
+
+lyricsClose.addEventListener("click", () => setLyricsOpen(false));
+
 function refreshClock() {
   const media = currentMedia();
   if (!media) {
@@ -646,6 +744,7 @@ function refreshClock() {
   if (duration > 0 && document.activeElement !== seek) {
     seek.value = String(Math.round((media.currentTime / duration) * 1000));
   }
+  paintLyrics(media.currentTime);
 }
 
 [audioEl, videoEl].forEach((media) => {

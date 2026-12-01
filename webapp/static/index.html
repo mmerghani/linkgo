@@ -149,6 +149,11 @@
         <path d="M21 13v2a4 4 0 0 1-4 4H3"/>
       </svg>
     </button>
+    <button class="transport ghost" id="lyrics-toggle" type="button" aria-label="Show lyrics" aria-pressed="false" title="Lyrics" disabled>
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <path d="M4 6h11M4 11h16M4 16h9"/>
+      </svg>
+    </button>
   </div>
   <div class="now">
     <p class="now-title" id="now-title">Nothing playing</p>
@@ -161,7 +166,16 @@
   </div>
 </footer>
 
+<section class="lyrics" id="lyrics" hidden aria-label="Lyrics">
+  <div class="lyrics-head">
+    <span class="lyrics-title" id="lyrics-title">Lyrics</span>
+    <button class="lyrics-close" id="lyrics-close" type="button" aria-label="Hide lyrics">×</button>
+  </div>
+  <p class="lyrics-status" id="lyrics-status" role="status" aria-live="polite"></p>
+  <ol class="lyrics-lines" id="lyrics-lines"></ol>
+</section>
+
 <audio id="audio" preload="metadata"></audio>
-<script src="/static/app.js?v=14"></script>
+<script src="/static/app.js?v=15"></script>
 </body>
 </html>

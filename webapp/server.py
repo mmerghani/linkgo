@@ -10,6 +10,8 @@ Binds to 127.0.0.1 only: this is a personal tool for one machine.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import mimetypes
 import os
 import queue
@@ -20,6 +22,8 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from dataclasses import dataclass, field
@@ -951,6 +955,107 @@ def rename(payload: RenameRequest) -> dict:
         "renamed": destination != target,
         "undo": available,
     }
+
+
+# --------------------------------------------------------------------------- #
+# lyrics
+# --------------------------------------------------------------------------- #
+
+LRCLIB_API = "https://lrclib.net/api"
+LRCLIB_UA = "Linkgo (https://github.com/mmerghani/linkgo)"
+LYRICS_CACHE = Path.home() / "Library" / "Application Support" / "Linkgo" / "lyrics"
+LRC_LINE_RE = re.compile(r"\[(\d+):(\d+(?:\.\d+)?)\]")
+
+
+def _lrclib(path: str):
+    request = urllib.request.Request(f"{LRCLIB_API}{path}", headers={"User-Agent": LRCLIB_UA})
+    with urllib.request.urlopen(request, timeout=8) as response:
+        return json.loads(response.read())
+
+
+def _lrclib_lookup(artist: str, title: str, duration: float):
+    """Ask LRCLIB for this exact track, falling back to a search by duration."""
+    query = urllib.parse.urlencode(
+        {"artist_name": artist, "track_name": title, "duration": int(round(duration or 0))}
+    )
+    try:
+        record = _lrclib(f"/get?{query}")
+        if isinstance(record, dict):
+            return record
+    except urllib.error.HTTPError as exc:
+        if exc.code != 404:
+            raise
+
+    search = urllib.parse.urlencode({"artist_name": artist, "track_name": title})
+    found = _lrclib(f"/search?{search}")
+    candidates = [row for row in found if isinstance(row, dict)] if isinstance(found, list) else []
+    if not candidates:
+        return None
+    best = min(candidates, key=lambda row: abs((row.get("duration") or 0) - (duration or 0)))
+    if duration and abs((best.get("duration") or 0) - duration) > 10:
+        return None
+    return best
+
+
+def _parse_lrc(text: str) -> List[dict]:
+    """Turn an LRC file into [{time, text}], sorted by time."""
+    lines: List[dict] = []
+    for raw in text.splitlines():
+        stamps = list(LRC_LINE_RE.finditer(raw))
+        if not stamps:
+            continue
+        words = raw[stamps[-1].end() :].strip()
+        for stamp in stamps:
+            seconds = int(stamp.group(1)) * 60 + float(stamp.group(2))
+            lines.append({"time": round(seconds, 2), "text": words})
+    lines.sort(key=lambda row: row["time"])
+    return lines
+
+
+@app.get("/api/lyrics")
+def lyrics(path: str) -> dict:
+    """Time-synced lyrics from LRCLIB, cached on disk so repeats work offline."""
+    target = safe_path(path)
+    info = _read_tags(target)
+    title = (info["title"] or target.stem).strip()
+    artist = (info["artist"] or "").strip()
+    duration = info["duration"] or 0
+    if not artist:
+        return {"found": False, "reason": "no-artist"}
+
+    key = hashlib.sha1(f"{artist}|{title}|{int(duration)}".encode()).hexdigest()
+    cache_file = LYRICS_CACHE / f"{key}.json"
+    if cache_file.exists():
+        try:
+            return json.loads(cache_file.read_text())
+        except Exception:
+            pass
+
+    try:
+        record = _lrclib_lookup(artist, title, duration)
+    except Exception:
+        return {"found": False, "reason": "offline"}
+
+    if not record:
+        result: dict = {"found": False, "reason": "missing"}
+    else:
+        synced = _parse_lrc(record.get("syncedLyrics") or "")
+        result = {
+            "found": True,
+            "synced": bool(synced),
+            "lines": synced,
+            "plain": (record.get("plainLyrics") or "").strip(),
+            "source": "LRCLIB",
+            "title": record.get("trackName") or title,
+            "artist": record.get("artistName") or artist,
+        }
+
+    try:
+        LYRICS_CACHE.mkdir(parents=True, exist_ok=True)
+        cache_file.write_text(json.dumps(result))
+    except Exception:
+        pass
+    return result
 
 
 @app.get("/api/stream")

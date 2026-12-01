@@ -39,6 +39,16 @@ too, and anything Linkgo downloads appears without a refresh.
 
 ![The Linkgo library: rows with cover art, titles, artists and durations, the filter box, and the player bar playing Ya Njoom](images/linkgo-library.png)
 
+## Lyrics
+
+While a track plays, the lines button in the player looks the song up on [LRCLIB](https://lrclib.net), a
+free, keyless lyrics database, and opens a panel above the player. Time-synced lyrics scroll and
+highlight the line being sung; when only plain lyrics exist they are listed as text.
+
+The match uses the artist and title tags plus the file's duration, so a track without an artist tag
+finds nothing. Lookups are cached in `~/Library/Application Support/Linkgo/lyrics`, which means a track
+that has been looked up once shows its lyrics again even with no connection.
+
 ## Editing tags
 
 The pencil button on a row opens the track's tags:
