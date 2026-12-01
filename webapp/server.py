@@ -511,7 +511,7 @@ async def record_tab(request: Request) -> dict:
         raise HTTPException(status_code=413, detail="That recording is too long.")
 
     title = title or f"Recording {time.strftime('%Y-%m-%d %H.%M')}"
-    artist = artist or "Site"
+    artist = artist or "Unknown artist"
 
     stem = _safe_stem(title)
     destination = MUSIC_ROOT / f"{stem}.mp3"

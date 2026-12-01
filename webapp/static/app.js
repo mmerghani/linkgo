@@ -1039,7 +1039,7 @@ function renderImports(files) {
   if (!files.length) {
     importsList.innerHTML = "";
     importsNote.textContent =
-      "Nothing new in Downloads. Download the song on example.com first — it saves there — then open this again.";
+      "Nothing new in Downloads. Save a file there from any site, then open this panel again.";
     importButton.disabled = true;
     return;
   }
