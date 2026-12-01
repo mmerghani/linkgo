@@ -8,6 +8,8 @@
 
 The app runs entirely on your machine and only listens on `127.0.0.1:8791` — nothing is uploaded anywhere and there is no account.
 
+[![Docs](https://img.shields.io/badge/docs-mmerghani.github.io%2Flinkgo-blue?style=flat-square)](https://mmerghani.github.io/linkgo/)
+
 ## Requirements
 
 - macOS (the `Linkgo.app` launcher is a macOS applet)
