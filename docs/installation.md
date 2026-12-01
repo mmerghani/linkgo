@@ -59,6 +59,25 @@ Then open <http://127.0.0.1:8791>. Press `Ctrl+C` in the terminal to stop the se
 Downloads and saved recordings land in `~/Music`; the import action reads from `~/Downloads`. The
 server only listens on the loopback address, so nothing is exposed to the network.
 
+## Recording audio from a tab
+
+Some sites stream a track but never hand over a file — the site's free plan is why this exists, but
+nothing about it is Site-specific: any tab works.
+
+1. Open the song in its own browser tab and press play.
+1. In Linkgo, choose **Record a Tab**. Set **Title** and **Artist** if you want them written into
+   the mp3 tags.
+1. Press **Start Recording**, pick the song's tab in the share dialog, and tick **Also share tab
+   audio**. Without that tick the take comes through silent.
+1. Press **Stop and Save** when the track ends. Recording runs until you stop it, or until you stop
+   sharing the tab.
+
+The take is converted and saved to `~/Music` as a tagged mp3, so it shows up in the library like
+any other download. Sound is captured digitally from the tab, so headphones, speaker volume and
+room noise make no difference — only what the page itself plays is recorded. Tab capture needs
+Chrome or another Chromium browser; browsers without it (such as Safari) are told so when you press
+Start.
+
 ## Docker (spotDL CLI only)
 
 The repository also ships a `Dockerfile` and `docker-compose.yml` that run the spotDL command line
