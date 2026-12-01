@@ -1,11 +1,11 @@
 site_name: Linkgo
 site_description: A local web app for downloading music and video, built on spotDL
-site_url: "https://spotdl.github.io/spotify-downloader"
-repo_url: "https://github.com/spotDL/spotify-downloader"
-repo_name: "spotdl/spotify-downloader"
-# No Linkgo repository to edit against yet: keep the upstream credit link but drop the "edit this
-# page" pencil, which would send readers into spotDL's docs.
-edit_uri: ""
+site_url: "https://mmerghani.github.io/linkgo/"
+repo_url: "https://github.com/mmerghani/linkgo"
+repo_name: "mmerghani/linkgo"
+# The default branch is main, not material's default master, so the "edit this page" link needs
+# pointing at it explicitly. spotDL's own repository is credited on the home and setup pages.
+edit_uri: "edit/main/docs/"
 site_dir: "site"
 
 nav:
@@ -22,6 +22,7 @@ nav:
 theme:
   name: material
   features:
+    - content.action.edit
     - content.code.annotate
     - navigation.tabs
     - navigation.top
