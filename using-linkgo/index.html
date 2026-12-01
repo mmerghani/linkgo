@@ -539,10 +539,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#renaming" class="md-nav__link">
+  <a href="#editing-tags" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Renaming
+        Editing tags
       
     </span>
   </a>
@@ -2842,15 +2842,21 @@ too, and anything Linkgo downloads appears without a refresh.</p>
 <li>Each row has a folder button that reveals the file in Finder.</li>
 </ul>
 <p><img alt="The Linkgo library: rows with cover art, titles, artists and durations, the filter box, and the player bar playing Ya Njoom" src="../images/linkgo-library.png" /></p>
-<h2 id="renaming">Renaming<a class="headerlink" href="#renaming" title="Permanent link">¤</a></h2>
-<p>The pencil button on a row opens two fields:</p>
+<h2 id="editing-tags">Editing tags<a class="headerlink" href="#editing-tags" title="Permanent link">¤</a></h2>
+<p>The pencil button on a row opens the track's tags:</p>
 <ul>
-<li><strong>Title</strong> — written into the file's tags, which is what the library lists.</li>
+<li><strong>Title</strong>, <strong>Artist</strong>, <strong>Album</strong>, <strong>Year</strong> and <strong>Track</strong> — written into the file; the title is what
+  the library lists. Clear a field to drop that tag.</li>
+<li><strong>Cover</strong> — pick a PNG or JPEG to replace the artwork. Leave it empty to keep the current cover.</li>
 <li><strong>File name</strong> — the name on disk, extension included.</li>
 </ul>
-<p><strong>Save</strong> applies both. The title cannot be empty, and Linkgo refuses a file name that already exists
-in <code>~/Music</code> rather than overwriting it. Renaming a file keeps it in the library and keeps playback
-in sync.</p>
+<p><strong>Save</strong> applies the change. The title cannot be empty, the year must be digits, the track number
+looks like <code>3</code> or <code>3/12</code>, and Linkgo refuses a file name that already exists in <code>~/Music</code> rather than
+overwriting it. Renaming a file keeps it in the library and keeps playback in sync.</p>
+<p>After a save, <strong>Undo last edit</strong> appears beside the filter box: one click puts back the previous tags,
+cover and file name. It remembers the most recent edit only, and forgets it when the server restarts.
+Tag writing covers mp3, m4a, mp4, flac, ogg and opus files; other formats only get the file name
+changed, and cover art can be replaced on mp3, m4a and mp4.</p>
 <h2 id="import-from-downloads">Import from Downloads<a class="headerlink" href="#import-from-downloads" title="Permanent link">¤</a></h2>
 <p><strong>Import from Downloads</strong> lists audio and video files sitting in <code>~/Downloads</code> that Linkgo does not
 have yet. Tick the ones you want and press <strong>Import selected</strong> (up to 20 at a time): they are copied
