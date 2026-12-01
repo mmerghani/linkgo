@@ -17,9 +17,9 @@ YTDLP_PATH = str(Path(yt_dlp.__file__).parent / "__pyinstaller")
 WEB_STATIC_PATH = str(Path(spotdl.__file__).parent / "web" / "static")
 WEB_COMPONENTS_PATH = str(Path(spotdl.__file__).parent / "web" / "components")
 
-# Read modules from pyproject.toml
+# Read modules from pyproject.toml (the distribution is named linkgo; the package is spotdl)
 modules = set(
-    module.split(" ")[0] for module in metadata("spotdl").get_all("Requires-Dist", [])
+    module.split(" ")[0] for module in metadata("linkgo").get_all("Requires-Dist", [])
 )
 # spotapi is a transitive dependency (via spotipyFree), so it is not in
 # Requires-Dist; curl_cffi is spotapi's HTTP backend and ships a compiled

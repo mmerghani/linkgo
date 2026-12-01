@@ -1,15 +1,17 @@
-site_name: spotDL
-site_description: Download your Spotify playlists and songs along with album art and metadata
-site_author: xnetcat
+site_name: Linkgo
+site_description: A local web app for downloading music and video, built on spotDL
 site_url: "https://spotdl.github.io/spotify-downloader"
 repo_url: "https://github.com/spotDL/spotify-downloader"
 repo_name: "spotdl/spotify-downloader"
+# No Linkgo repository to edit against yet: keep the upstream credit link but drop the "edit this
+# page" pencil, which would send readers into spotDL's docs.
+edit_uri: ""
 site_dir: "site"
 
 nav:
 - Home: index.md
 - Installation: installation.md
-- Usage:
+- spotDL CLI:
   - Usage examples: usage.md
   - Troubleshooting: troubleshooting.md
 - Development:
