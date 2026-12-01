@@ -11,6 +11,7 @@ site_dir: "site"
 nav:
 - Home: index.md
 - Installation: installation.md
+- Using Linkgo: using-linkgo.md
 - spotDL CLI:
   - Usage examples: usage.md
   - Troubleshooting: troubleshooting.md

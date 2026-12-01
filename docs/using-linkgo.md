@@ -1,0 +1,59 @@
+# Using Linkgo
+
+Everything below happens in the page Linkgo.app opens at <http://127.0.0.1:8791>. Setup is on the
+[Linkgo setup](installation.md) page; this one is about the everyday flows.
+
+## Pasting links
+
+Paste one link per line into the field at the top and press **Download** (or just <kbd>Enter</kbd>
+— <kbd>Shift</kbd> + <kbd>Enter</kbd> adds another line).
+
+- Spotify links go to spotDL, which also writes tags, cover art and lyrics.
+- Everything else — YouTube, SoundCloud, TikTok, Instagram, Site, … — goes to yt-dlp.
+- Only `http://` and `https://` links are accepted, and a link already in the batch is ignored.
+- Each link becomes a row in the queue with a progress line. A running download can be cancelled,
+  and a finished or failed row can be cleared with **Forget**.
+
+## Audio or Video
+
+The two pills under the field choose what a batch produces:
+
+| Mode      | Result                                                               |
+| --------- | -------------------------------------------------------------------- |
+| **Audio** | A tagged `.mp3` with cover art, ready for the library and any player |
+| **Video** | An `.mp4` with its sound, played in Linkgo's video surface           |
+
+The choice applies to every link in that batch; switch modes and paste again for a mixed set.
+
+## The library
+
+The library is simply what is in `~/Music`, newest first. Anything you add there by hand shows up
+too, and anything Linkgo downloads appears without a refresh.
+
+- The **filter** box searches titles, artists, albums and file names as you type.
+- Click a row to play it; videos open in a floating player instead of the audio bar.
+- The bar at the bottom has shuffle, previous/next, play/pause, repeat (off / all / one) and a seek
+  slider. <kbd>Space</kbd> toggles playback and <kbd>←</kbd> / <kbd>→</kbd> jump five seconds,
+  as long as you are not typing in a field.
+- Each row has a folder button that reveals the file in Finder.
+
+## Renaming
+
+The pencil button on a row opens two fields:
+
+- **Title** — written into the file's tags, which is what the library lists.
+- **File name** — the name on disk, extension included.
+
+**Save** applies both. The title cannot be empty, and Linkgo refuses a file name that already exists
+in `~/Music` rather than overwriting it. Renaming a file keeps it in the library and keeps playback
+in sync.
+
+## Import from Downloads
+
+**Import from Downloads** lists audio and video files sitting in `~/Downloads` that Linkgo does not
+have yet. Tick the ones you want and press **Import selected** (up to 20 at a time): they are copied
+into `~/Music`, so the originals stay in Downloads. A file that is already in the library is skipped
+rather than duplicated with a `(2)` suffix.
+
+This is the quickest way in for files you downloaded by hand, or that a site handed you outside
+Linkgo.
