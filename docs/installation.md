@@ -3,6 +3,38 @@
 Linkgo is a local web app that turns pasted links into files in `~/Music`. This page covers
 everything needed to get it running on your machine.
 
+## Quick install (no clone)
+
+Linkgo.app is published as a release asset, so nothing has to be cloned or built by hand:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/mmerghani/linkgo/main/install.sh | bash
+```
+
+The installer, in order:
+
+1. downloads the newest release's source into `~/Library/Application Support/Linkgo/app`;
+1. installs [uv](https://docs.astral.sh/uv/) if it is not already there, and creates that project's
+   Python environment with it (the first run downloads a managed Python, so it takes a minute);
+1. lets spotDL fetch its own FFmpeg when you have none installed;
+1. downloads `Linkgo.app`, checks it against the release's `SHA256SUMS` and puts it in
+   `/Applications` (or `~/Applications` when that is not writable);
+1. opens the app, which starts the server and shows the page.
+
+The app bundle is ad-hoc signed rather than notarised, so nothing is verified by Apple's gatekeeper;
+the checksum against the release is what tells you the download is the one that was published. The
+first launch asks for permission to read your Downloads folder.
+
+To install somewhere else, or to try it without touching your setup:
+
+```sh
+LINKGO_SUPPORT_DIR=/tmp/linkgo/app LINKGO_APPS_DIR=/tmp/linkgo/apps \
+  curl -fsSL https://raw.githubusercontent.com/mmerghani/linkgo/main/install.sh | bash
+```
+
+`LINKGO_VERSION=0.1.0` pins a release instead of taking the newest, and `LINKGO_SKIP_APP=1` installs
+only the source and environment.
+
 ## Requirements
 
 - **macOS** — the `Linkgo.app` launcher is a macOS applet (the server itself is plain Python and
@@ -16,7 +48,7 @@ everything needed to get it running on your machine.
   some YouTube downloads need it, including videos marked "made for kids". spotDL can install it
   locally with `.venv/bin/spotdl --download-deno`.
 
-## Install
+## From a clone
 
 From the Linkgo folder:
 
@@ -42,7 +74,9 @@ the icon from `webapp/Linkgo.icns`, and ad-hoc signs the bundle. Then **double-c
 
 Double-clicking again while the server is running just reopens the page. Use **Quit Linkgo** in the
 page to stop it. Keep `Linkgo.app` inside the Linkgo folder — the launcher starts the server with
-`.venv/bin/python` from the folder that contains the app.
+`.venv/bin/python` from the folder that contains the app. An install made by `install.sh` works
+differently: the launcher finds its files in `~/Library/Application Support/Linkgo/app`, which is why
+the app can sit in `/Applications` on its own.
 
 Rebuild the bundle with `sh webapp/build_app.sh` after editing `webapp/launcher.applescript`.
 

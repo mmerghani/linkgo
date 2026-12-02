@@ -12,6 +12,19 @@ The app runs entirely on your machine and only listens on `127.0.0.1:8791` — n
 
 [![Docs](https://img.shields.io/badge/docs-mmerghani.github.io%2Flinkgo-blue?style=flat-square)](https://mmerghani.github.io/linkgo/)
 
+## Install
+
+One line, no clone, no `uv sync` by hand:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/mmerghani/linkgo/main/install.sh | bash
+```
+
+It downloads the newest release into `~/Library/Application Support/Linkgo/app`, builds that
+project's Python environment, lets spotDL fetch FFmpeg if you have none, verifies `Linkgo.app`
+against the release checksum and puts it in `/Applications`, then opens it. macOS only. The first
+launch asks for permission to read your Downloads folder, which the import feature needs.
+
 ## Record a Tab
 
 This is the feature Linkgo was built around: it records the audio **any** browser tab is playing and
@@ -64,7 +77,8 @@ Then double-click **Linkgo.app**. It starts the server in the background, waits 
 
 - Double-clicking again while it is running simply reopens the page.
 - To stop everything, use **Quit Linkgo** in the page.
-- Keep `Linkgo.app` inside the Linkgo folder: the launcher looks for `.venv/bin/python` next to it.
+- Keep `Linkgo.app` inside the Linkgo folder: the launcher looks for `.venv/bin/python` next to it, then for an install made by `install.sh` in `~/Library/Application Support/Linkgo/app`.
+- Releasing: `sh scripts/release.sh 0.1.0` builds `dist/Linkgo-0.1.0.zip` and `dist/SHA256SUMS`, the two files `install.sh` downloads.
 - Rebuild the app with `sh webapp/build_app.sh` after changing `webapp/launcher.applescript` (the icon lives in `webapp/Linkgo.icns`).
 
 To run the server without the app:

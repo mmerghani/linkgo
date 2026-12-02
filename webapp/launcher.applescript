@@ -28,7 +28,7 @@ on run
 	set projectPath to my projectDirectory()
 
 	if projectPath is "" then
-		display dialog "Linkgo cannot find its project folder." & return & return & "Keep Linkgo.app inside the Linkgo folder, then in that folder run:" & return & return & "uv sync" & return & "sh webapp/build_app.sh" buttons {"OK"} default button 1 with title "Linkgo" with icon stop
+		display dialog "Linkgo cannot find its files." & return & return & "Install Linkgo with the one-line installer from the repository, or keep Linkgo.app inside a clone that has been set up with:" & return & return & "uv sync" & return & "sh webapp/build_app.sh" buttons {"OK"} default button 1 with title "Linkgo" with icon stop
 		return
 	end if
 
@@ -73,6 +73,13 @@ on run
 end run
 
 on projectDirectory()
+	-- Installed from a release: the source and its environment live in Application
+	-- Support, so Linkgo.app can sit anywhere (normally /Applications).
+	set supportPath to (POSIX path of (path to application support folder from user domain)) & "Linkgo"
+	if my fileExists(supportPath & "/app/.venv/bin/python") then
+		return supportPath & "/app"
+	end if
+	-- Running from a clone: the environment sits next to the app, as before.
 	set appPath to POSIX path of (path to me)
 	set parentPath to do shell script "dirname " & quoted form of appPath
 	if my fileExists(parentPath & "/.venv/bin/python") then
