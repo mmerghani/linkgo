@@ -60,7 +60,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "24"
+UI_VERSION = "25"
 
 
 # --------------------------------------------------------------------------- #
@@ -552,8 +552,6 @@ def _tag_recording(path: Path, title: str, artist: str, cover: Optional[bytes]) 
         tags.add(TIT2(encoding=3, text=[title]))
         if TPE1 is not None:
             tags.add(TPE1(encoding=3, text=[artist]))
-        if TALB is not None:
-            tags.add(TALB(encoding=3, text=["Linkgo"]))
         if cover and APIC is not None:
             mime = "image/png" if cover[:4] == b"\x89PNG" else "image/jpeg"
             tags.add(APIC(encoding=3, mime=mime, type=3, desc="Cover", data=cover))
@@ -561,11 +559,6 @@ def _tag_recording(path: Path, title: str, artist: str, cover: Optional[bytes]) 
     except Exception as exc:
         return f"Saved without tags: {exc}"
     return None
-
-
-def _safe_stem(text: str, limit: int = 120) -> str:
-    stem = BAD_NAME_RE.sub("", text or "").strip(" .")
-    return (stem or "Untitled")[:limit].strip(" .") or "Untitled"
 
 
 def run_job(job: Job) -> None:
@@ -622,6 +615,11 @@ def run_job(job: Job) -> None:
     else:
         job.status = "error"
         job.error = job.log[-1] if job.log else f"The downloader exited with code {code}."
+        if job.kind == "ytdlp":
+            job.error += (
+                " If that page only streams audio and there is no file to fetch, "
+                "use Record a Tab."
+            )
 
 
 def worker() -> None:
@@ -1046,9 +1044,8 @@ def cancel_job(job_id: str) -> dict:
         job = JOBS.get(job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="That download is already gone.")
-    if job.status == "running" and (job.proc is not None):
-        if job.proc is not None:
-            job.proc.terminate()
+    if job.status == "running" and job.proc is not None:
+        job.proc.terminate()
         job.status = "cancelled"
         job.line = "Cancelled"
         job.finished = time.time()

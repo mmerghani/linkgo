@@ -110,7 +110,7 @@ function jobLabel(job) {
 }
 
 function jobMeta(job) {
-  const source = job.kind === "spotify" ? "Spotify" : job.kind === "ytdlp" ? "yt-dlp" : "link";
+  const source = job.kind === "spotify" ? "Spotify" : "yt-dlp";
   const parts = [source];
   if (job.mode === "video") parts.push("video");
   if (job.status === "queued") parts.push("waiting for a free slot");
@@ -147,10 +147,7 @@ function paintJob(row, job) {
   const label = jobLabel(job);
   if (title.textContent !== label) title.textContent = label;
 
-  const retryHint =
-    job.kind === "spotify" || job.kind === "ytdlp"
-      ? " Try the link again, or check that it is public."
-      : "";
+  const retryHint = " Try the link again, or check that it is public.";
   const text =
     job.status === "error" ? `${job.error || "Download failed"}${retryHint}` : jobMeta(job);
   if (meta.textContent !== text) meta.textContent = text;
