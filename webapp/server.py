@@ -61,7 +61,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "30"
+UI_VERSION = "31"
 
 
 # --------------------------------------------------------------------------- #
@@ -987,35 +987,49 @@ def trash_files(payload: TrashRequest) -> dict:
 
 @app.post("/api/record")
 async def record_tab(request: Request) -> dict:
-    """Save audio captured from a browser tab as a tagged mp3."""
+    """Save what a browser tab played: a tagged mp3, or an mp4 with the picture."""
     title = (request.query_params.get("title") or "").strip()
     artist = (request.query_params.get("artist") or "").strip()
+    mode = "video" if request.query_params.get("mode") == "video" else "audio"
     body = await request.body()
     if len(body) < 4096:
         raise HTTPException(status_code=400, detail="That recording was empty.")
-    if len(body) > 300 * 1024 * 1024:
+    limit = 1024 if mode == "video" else 300
+    if len(body) > limit * 1024 * 1024:
         raise HTTPException(status_code=413, detail="That recording is too long.")
 
     title = title or f"Recording {time.strftime('%Y-%m-%d %H.%M')}"
     artist = artist or "Unknown artist"
 
     stem = _safe_stem(title)
-    destination = MUSIC_ROOT / f"{stem}.mp3"
+    suffix = ".mp4" if mode == "video" else ".mp3"
+    destination = MUSIC_ROOT / f"{stem}{suffix}"
     counter = 2
     while destination.exists():
-        destination = MUSIC_ROOT / f"{stem} ({counter}).mp3"
+        destination = MUSIC_ROOT / f"{stem} ({counter}){suffix}"
         counter += 1
 
     with tempfile.TemporaryDirectory(prefix="crate-record-") as work:
         source = Path(work) / "take.webm"
         source.write_bytes(body)
-        converted = Path(work) / "take.mp3"
+        converted = Path(work) / f"take{suffix}"
         ffmpeg = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
-        result = subprocess.run(
-            [
+        if mode == "video":
+            command = [
+                ffmpeg, "-y", "-v", "error", "-i", str(source),
+                # tab captures can be odd-sized, and h264 wants even dimensions
+                "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+                "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
+                "-movflags", "+faststart", str(converted),
+            ]
+        else:
+            command = [
                 ffmpeg, "-y", "-v", "error", "-i", str(source),
                 "-vn", "-c:a", "libmp3lame", "-q:a", "0", str(converted),
-            ],
+            ]
+        result = subprocess.run(
+            command,
             capture_output=True,
             text=True,
             errors="replace",
@@ -1026,11 +1040,15 @@ async def record_tab(request: Request) -> dict:
                 status_code=400,
                 detail=tail[-1] if tail else "ffmpeg could not convert that recording.",
             )
-        _tag_recording(converted, title, artist, None)
+        if mode == "video":
+            _write_tags(converted, {"title": title, "artist": artist})
+        else:
+            _tag_recording(converted, title, artist, None)
         shutil.move(str(converted), str(destination))
 
     return {
         "ok": True,
+        "mode": mode,
         "path": str(destination.relative_to(MUSIC_ROOT.resolve())),
         "name": destination.name,
         "title": title,

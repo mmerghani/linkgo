@@ -125,8 +125,12 @@
       <h2 id="recorder-heading">Record a Tab</h2>
       <button class="import-close" id="recorder-close" type="button" aria-label="Close the recorder">×</button>
     </div>
-    <p class="imports-note">Saves the audio a browser tab is playing, as a tagged mp3 — for everywhere that streams a song but will not give you the file. A radio show, a live set or any other tab works the same way; nothing here is specific to one site.</p>
-    <p class="imports-note">Open the song in its own tab, press <strong>Start</strong>, pick that tab, and tick <strong>Also share tab audio</strong>. The sound is captured digitally, so headphones and volume make no difference — just let the whole track play without pausing.</p>
+    <p class="imports-note">Saves what a browser tab is playing — for everywhere that streams a song or a clip but will not give you the file. Audio becomes a tagged mp3; Video keeps the picture and the sound as an mp4. A radio show, a live set or any other tab works the same way; nothing here is specific to one site.</p>
+    <p class="imports-note">Open the song in its own tab, press <strong>Start</strong>, pick that tab, and tick <strong>Also share tab audio</strong>. The sound is captured digitally, so headphones and volume make no difference — just let the whole thing play without pausing.</p>
+    <div class="record-modes" role="radiogroup" aria-label="Record as">
+      <button class="record-mode is-on" type="button" role="radio" aria-checked="true" data-record-mode="audio">Audio<span>mp3</span></button>
+      <button class="record-mode" type="button" role="radio" aria-checked="false" data-record-mode="video">Video<span>mp4</span></button>
+    </div>
     <div class="record-fields">
       <label class="edit-field">
         <span>Title</span>

@@ -1736,6 +1736,32 @@ let recordStream = null;
 let recordChunks = [];
 let recordTicker = null;
 let recordStartedAt = 0;
+let recordMode = "audio";
+let recordMime = "audio/webm";
+
+const recordModeButtons = Array.from(document.querySelectorAll("[data-record-mode]"));
+
+function paintRecordMode() {
+  recordModeButtons.forEach((button) => {
+    const on = button.dataset.recordMode === recordMode;
+    button.classList.toggle("is-on", on);
+    button.setAttribute("aria-checked", String(on));
+  });
+}
+
+function videoMime() {
+  const options = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
+  return options.find((type) => window.MediaRecorder && MediaRecorder.isTypeSupported(type)) || "video/webm";
+}
+
+recordModeButtons.forEach((button) => {
+  button.addEventListener("click", () => {
+    if (activeRecorder && activeRecorder.state === "recording") return;
+    recordMode = button.dataset.recordMode === "video" ? "video" : "audio";
+    paintRecordMode();
+    recordStatus.textContent = "";
+  });
+});
 
 const captureConstraints = {
   channelCount: 2,
@@ -1759,7 +1785,8 @@ $("recorder-close").addEventListener("click", () => {
   recorderSection.hidden = true;
 });
 
-async function startRecording() {  recordStatus.textContent = "";
+async function startRecording() {
+  recordStatus.textContent = "";
   if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
     recordStatus.textContent = "This browser cannot capture a tab. Use Chrome.";
     return;
@@ -1789,12 +1816,24 @@ async function startRecording() {  recordStatus.textContent = "";
     /* keep whatever Chrome handed us */
   }
   const settings = track.getSettings ? track.getSettings() : {};
+  const videoTracks = recordMode === "video" ? stream.getVideoTracks() : [];
+  if (!videoTracks.length) stream.getVideoTracks().forEach((video) => video.stop());
+  const keepVideo = videoTracks.length > 0;
+  recordMime = keepVideo
+    ? videoMime()
+    : MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+      ? "audio/webm;codecs=opus"
+      : "audio/webm";
   recordStream = stream;
   recordChunks = [];
-  activeRecorder = new MediaRecorder(new MediaStream(audioTracks), {
-    mimeType: MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "audio/webm",
-    audioBitsPerSecond: 256000,
-  });
+  activeRecorder = new MediaRecorder(
+    keepVideo ? new MediaStream([...audioTracks, ...videoTracks]) : new MediaStream(audioTracks),
+    {
+      mimeType: recordMime,
+      audioBitsPerSecond: keepVideo ? 192000 : 256000,
+      ...(keepVideo ? { videoBitsPerSecond: 8000000 } : {}),
+    }
+  );
   activeRecorder.ondataavailable = (event) => {
     if (event.data && event.data.size) recordChunks.push(event.data);
   };
@@ -1809,13 +1848,20 @@ async function startRecording() {  recordStatus.textContent = "";
 
   $("record-start").hidden = true;
   $("record-stop").hidden = false;
-  const khz = settings.sampleRate ? Math.round(settings.sampleRate / 1000) : 48;
-  const channels = settings.channelCount === 2 ? "stereo" : "mono";
-  recordStatus.textContent = `Recording ${khz} kHz ${channels} — start the song in the shared tab.`;
-  if (channels === "mono") {
-    recordStatus.textContent += " Chrome gave a single channel, so this take will sound narrow.";
+  recordModeButtons.forEach((button) => {
+    button.disabled = true;
+  });
+  if (keepVideo) {
+    recordStatus.textContent = "Recording the tab and its sound — play the video in the shared tab.";
+  } else {
+    const khz = settings.sampleRate ? Math.round(settings.sampleRate / 1000) : 48;
+    const channels = settings.channelCount === 2 ? "stereo" : "mono";
+    recordStatus.textContent = `Recording ${khz} kHz ${channels} — start the song in the shared tab.`;
+    if (channels === "mono") {
+      recordStatus.textContent += " Chrome gave a single channel, so this take will sound narrow.";
+    }
   }
-  audioTracks[0].addEventListener("ended", stopRecording);
+  stream.getTracks().forEach((shared) => shared.addEventListener("ended", stopRecording));
 }
 
 function stopRecording() {
@@ -1828,11 +1874,15 @@ function stopRecording() {
   $("record-clock").textContent = "";
   $("record-start").hidden = false;
   $("record-stop").hidden = true;
+  recordModeButtons.forEach((button) => {
+    button.disabled = false;
+  });
   recordStatus.textContent = "Saving the take…";
 }
 
 async function saveRecording() {
-  const blob = new Blob(recordChunks, { type: "audio/webm" });
+  const videoTake = recordMime.startsWith("video/");
+  const blob = new Blob(recordChunks, { type: videoTake ? "video/webm" : "audio/webm" });
   recordChunks = [];
   if (blob.size < 4096) {
     recordStatus.textContent = "That take was too short to save.";
@@ -1842,10 +1892,11 @@ async function saveRecording() {
     title: $("record-title").value.trim(),
     artist: $("record-artist").value.trim(),
   });
+  if (videoTake) params.set("mode", "video");
   try {
     const response = await fetch(`/api/record?${params}`, {
       method: "POST",
-      headers: { "Content-Type": "audio/webm" },
+      headers: { "Content-Type": videoTake ? "video/webm" : "audio/webm" },
       body: blob,
     });
     const data = await response.json().catch(() => ({}));
@@ -1853,7 +1904,7 @@ async function saveRecording() {
       recordStatus.textContent = data.detail || "Could not save that recording.";
       return;
     }
-    recordStatus.textContent = `Saved “${data.title}” to your Music folder.`;
+    recordStatus.textContent = `Saved “${data.title}” as ${data.name || "a recording"} in your Music folder.`;
     await loadLibrary();
   } catch (err) {
     recordStatus.textContent = "Could not reach the local server.";
