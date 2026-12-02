@@ -83,7 +83,11 @@ at the old path; it is skipped when the playlist plays, and shows as "not in the
 
 While a track plays, the lines button in the player looks the song up on [LRCLIB](https://lrclib.net), a
 free, keyless lyrics database, and opens a panel above the player. Time-synced lyrics scroll and
-highlight the line being sung; when only plain lyrics exist they are listed as text.
+highlight the line being sung; when the entry also carries word timings, the words light up one by one
+as they are sung and the line dims behind them. Plain-only entries are listed as text.
+
+Word timings come from LRCLIB's Lyricsfile records (the ones its site marks as word-synced); most songs
+only have line timings, and those simply highlight a line at a time as before.
 
 The match uses the artist and title tags plus the file's duration, so a track without an artist tag
 finds nothing. Downloads often carry the whole video title in the tag, so a leading `Artist - ` and

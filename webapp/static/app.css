@@ -1500,3 +1500,21 @@ input[type="range"] {
   outline: none;
   border-color: var(--green);
 }
+
+/* word-synced lyrics: each word lights up as it is sung, the line scrolls as a unit */
+.lyrics-lines li.has-words.is-current {
+  color: inherit;
+  font-weight: 400;
+}
+
+.lyrics-lines li.has-words.is-current .lyric-word {
+  color: rgba(255, 255, 255, 0.38);
+  transition: color 0.12s linear;
+}
+
+.lyrics-lines li.has-words.is-current .lyric-word.is-sung { color: rgba(255, 255, 255, 0.88); }
+
+.lyrics-lines li.has-words.is-current .lyric-word.is-word {
+  color: var(--green);
+  font-weight: 600;
+}

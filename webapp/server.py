@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 import uvicorn
+import yaml
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -60,7 +61,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "26"
+UI_VERSION = "27"
 
 
 # --------------------------------------------------------------------------- #
@@ -1400,6 +1401,49 @@ def _lrclib_lookup(artist: str, title: str, duration: float):
     return None
 
 
+def _parse_lyricsfile(text: str) -> List[dict]:
+    """LRCLIB's Lyricsfile YAML, which is where word-level timings live.
+
+    Returns [{time, text, words: [{time, text}]}]; lines that carry no word
+    timings keep an empty list and are highlighted a line at a time.
+    """
+    if not text.strip():
+        return []
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError:
+        return []
+    rows = data.get("lines") if isinstance(data, dict) else None
+    if not isinstance(rows, list):
+        return []
+
+    lines: List[dict] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        start = row.get("start_ms")
+        label = row.get("text")
+        if not isinstance(start, (int, float)) or not isinstance(label, str):
+            continue
+        words: List[dict] = []
+        for word in row.get("words") or []:
+            if not isinstance(word, dict):
+                continue
+            at = word.get("start_ms")
+            piece = word.get("text")
+            if not isinstance(at, (int, float)) or not isinstance(piece, str) or not piece:
+                continue
+            entry = {"time": round(at / 1000, 2), "text": piece}
+            end = word.get("end_ms")
+            if isinstance(end, (int, float)):
+                entry["end"] = round(end / 1000, 2)
+            words.append(entry)
+        if label.strip() or words:
+            lines.append({"time": round(start / 1000, 2), "text": label.strip(), "words": words})
+    lines.sort(key=lambda line: line["time"])
+    return lines
+
+
 def _parse_lrc(text: str) -> List[dict]:
     """Turn an LRC file into [{time, text}], sorted by time."""
     lines: List[dict] = []
@@ -1430,7 +1474,9 @@ def lyrics(path: str, refresh: bool = False) -> dict:
     if not artist:
         return {"found": False, "reason": "no-artist"}
 
-    key = hashlib.sha1(f"{artist}|{title}|{int(duration)}".encode()).hexdigest()
+    # v2 records carry word timings; older cached answers are line-only, so they
+    # are left behind rather than reused.
+    key = hashlib.sha1(f"v2|{artist}|{title}|{int(duration)}".encode()).hexdigest()
     cache_file = LYRICS_CACHE / f"{key}.json"
     if cache_file.exists() and not refresh:
         try:
@@ -1446,10 +1492,13 @@ def lyrics(path: str, refresh: bool = False) -> dict:
     if not record:
         result: dict = {"found": False, "reason": "missing"}
     else:
-        synced = _parse_lrc(record.get("syncedLyrics") or "")
+        file_lines = _parse_lyricsfile(record.get("lyricsfile") or "")
+        word_sync = any(line["words"] for line in file_lines)
+        synced = file_lines if word_sync else _parse_lrc(record.get("syncedLyrics") or "")
         result = {
             "found": True,
             "synced": bool(synced),
+            "wordSync": word_sync,
             "lines": synced,
             "plain": (record.get("plainLyrics") or "").strip(),
             "source": "LRCLIB",

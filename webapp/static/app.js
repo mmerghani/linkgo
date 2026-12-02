@@ -1019,6 +1019,7 @@ loadPlayNext();
 
 let lyricsPreferred = true;
 let lyricsCurrentLine = -1;
+let lyricsCurrentWord = -1;
 let lyricsTimes = [];
 let lyricsRequest = 0;
 let lyricsPath = null;
@@ -1034,19 +1035,38 @@ function setLyricsOpen(open) {
 
 function paintLyrics(time) {
   if (lyricsSection.hidden || !lyricsTimes.length) return;
+  const at = time + 0.25;
   let index = -1;
   for (let cursor = 0; cursor < lyricsTimes.length; cursor += 1) {
-    if (lyricsTimes[cursor] <= time + 0.25) index = cursor;
+    if (lyricsTimes[cursor] <= at) index = cursor;
     else break;
   }
-  if (index === lyricsCurrentLine) return;
   const rows = lyricsLines.children;
-  if (rows[lyricsCurrentLine]) rows[lyricsCurrentLine].classList.remove("is-current");
-  lyricsCurrentLine = index;
-  if (rows[index]) {
-    rows[index].classList.add("is-current");
-    rows[index].scrollIntoView({ block: "center", behavior: "smooth" });
+
+  if (index !== lyricsCurrentLine) {
+    if (rows[lyricsCurrentLine]) rows[lyricsCurrentLine].classList.remove("is-current");
+    lyricsCurrentLine = index;
+    lyricsCurrentWord = -1;
+    if (rows[index]) {
+      rows[index].classList.add("is-current");
+      rows[index].scrollIntoView({ block: "center", behavior: "smooth" });
+    }
   }
+
+  if (index < 0 || !rows[index]) return;
+  const wordSpans = rows[index].querySelectorAll(".lyric-word");
+  if (!wordSpans.length) return;
+
+  let wordIndex = -1;
+  wordSpans.forEach((span, position) => {
+    if (Number(span.dataset.time) <= at) wordIndex = position;
+  });
+  if (wordIndex === lyricsCurrentWord) return;
+  wordSpans.forEach((span, position) => {
+    span.classList.toggle("is-sung", position < wordIndex);
+    span.classList.toggle("is-word", position === wordIndex);
+  });
+  lyricsCurrentWord = wordIndex;
 }
 
 function hideLyricsPanel() {
@@ -1059,6 +1079,7 @@ async function loadLyrics(item, { refresh = false, force = false } = {}) {
   const ticket = (lyricsRequest += 1);
   lyricsTimes = [];
   lyricsCurrentLine = -1;
+  lyricsCurrentWord = -1;
   lyricsLines.innerHTML = "";
   lyricsPath = item.path;
   lyricsTitle.textContent = item.title;
@@ -1088,11 +1109,20 @@ async function loadLyrics(item, { refresh = false, force = false } = {}) {
     const lines = data.synced ? data.lines : plain;
     lyricsTimes = data.synced ? data.lines.map((line) => line.time) : [];
     lyricsLines.innerHTML = lines
-      .map((line) => `<li>${escapeHtml((data.synced ? line.text : line) || "♪")}</li>`)
+      .map((line) => {
+        if (!data.synced) return `<li>${escapeHtml(line || "♪")}</li>`;
+        const words = line.words || [];
+        if (!words.length) return `<li>${escapeHtml(line.text || "♪")}</li>`;
+        const spans = words
+          .map((word) => `<span class="lyric-word" data-time="${word.time}">${escapeHtml(word.text)}</span>`)
+          .join("");
+        return `<li class="has-words">${spans}</li>`;
+      })
       .join("");
+    const credit = `${data.artist || item.artist} · ${data.title || item.title}`;
     lyricsStatus.textContent = data.synced
-      ? `${data.artist || item.artist} · ${data.title || item.title} — synced lyrics from ${data.source || "LRCLIB"}.`
-      : `${data.artist || item.artist} · ${data.title || item.title} — lyrics from ${data.source || "LRCLIB"} (not time-synced).`;
+      ? `${credit} — ${data.wordSync ? "word-synced" : "synced"} lyrics from ${data.source || "LRCLIB"}.`
+      : `${credit} — lyrics from ${data.source || "LRCLIB"} (not time-synced).`;
     setLyricsOpen(force ? true : lyricsPreferred);
     paintLyrics(currentMedia() ? currentMedia().currentTime : 0);
   } catch (err) {
