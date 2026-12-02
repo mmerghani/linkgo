@@ -2938,6 +2938,11 @@ mp3 for audio, mp4 (h264 + AAC) for video, which plays in Linkgo's floating vide
 captured digitally from the tab, so headphones, speaker volume and room noise make no difference —
 only what the page itself plays is recorded. Tab capture needs Chrome or another Chromium browser;
 browsers without it (such as Safari) are told so when you press Start.</p>
+<p>A DRM-protected player (the kind that needs Widevine, as subscription services use) deliberately
+keeps its picture out of screen capture: Chrome hands over the sound but no frames. Linkgo refuses a
+video take that arrives without a picture instead of saving a black clip, and the message says so. If
+an ordinary page still records black, turn off Chrome's graphics acceleration (Settings → System) and
+retry, or share the whole screen rather than the tab.</p>
 <h2 id="docker-spotdl-cli-only">Docker (spotDL CLI only)<a class="headerlink" href="#docker-spotdl-cli-only" title="Permanent link">¤</a></h2>
 <p>The repository also ships a <code>Dockerfile</code> and <code>docker-compose.yml</code> that run the spotDL command line
 in a container. This does <strong>not</strong> serve Linkgo's web page — it is for headless use, or for Linux
