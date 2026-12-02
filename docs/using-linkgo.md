@@ -33,6 +33,9 @@ The library is simply what is in `~/Music`, newest first. Anything you add there
 too, and anything Linkgo downloads appears without a refresh.
 
 - The **filter** box searches titles, artists, albums and file names as you type.
+- The **Sort** menu orders the list: recently added (the default), title A–Z or Z–A, artist, or
+  longest/shortest first. It applies to whatever the filter is showing, and the last choice is
+  remembered the next time you open Linkgo.
 - Click a row to play it; videos open in a floating player instead of the audio bar.
 - A video with no artwork of its own shows a frame from the clip as its cover (taken about a tenth
   of the way in, so title cards and fades are skipped). Those frames are cached in

@@ -7,6 +7,7 @@ const state = {
   jobs: [],
   playing: null,
   filter: "",
+  sort: "added", // added | title | title-desc | artist | longest | shortest
   editing: null,
   shuffle: false,
   repeat: "off", // off | all | one
@@ -26,7 +27,17 @@ const queueList = $("queue");
 const trackList = $("tracks");
 const emptyNote = $("empty");
 const filterInput = $("filter");
+const sortInput = $("sort");
 const undoButton = $("undo-edit");
+const SORT_KEY = "linkgo.sort";
+const SORT_ORDERS = ["added", "title", "title-desc", "artist", "longest", "shortest"];
+try {
+  const savedSort = localStorage.getItem(SORT_KEY);
+  if (SORT_ORDERS.includes(savedSort)) state.sort = savedSort;
+} catch (err) {
+  /* storage can be off; the default order stands */
+}
+if (sortInput) sortInput.value = state.sort;
 const UI_VERSION = (document.querySelector('meta[name="linkgo-ui"]') || {}).content || "";
 let versionReload = false;
 const lyricsSection = $("lyrics");
@@ -319,12 +330,43 @@ function rowMarkup(item) {
     </li>`;
 }
 
+function byText(a, b) {
+  return String(a || "").localeCompare(String(b || ""), undefined, {
+    numeric: true,
+    sensitivity: "base",
+  });
+}
+
+function sortItems(items) {
+  const ordered = items.slice();
+  if (state.sort === "title") {
+    ordered.sort((a, b) => byText(a.title, b.title) || byText(a.artist, b.artist));
+  } else if (state.sort === "title-desc") {
+    ordered.sort((a, b) => byText(b.title, a.title) || byText(a.artist, b.artist));
+  } else if (state.sort === "artist") {
+    ordered.sort(
+      (a, b) =>
+        byText(a.artist || "Unknown artist", b.artist || "Unknown artist") ||
+        byText(a.title, b.title)
+    );
+  } else if (state.sort === "longest") {
+    ordered.sort((a, b) => (b.duration || 0) - (a.duration || 0) || byText(a.title, b.title));
+  } else if (state.sort === "shortest") {
+    ordered.sort((a, b) => (a.duration || 0) - (b.duration || 0) || byText(a.title, b.title));
+  } else {
+    ordered.sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
+  }
+  return ordered;
+}
+
 function visibleItems() {
   const term = state.filter.trim().toLowerCase();
-  if (!term) return state.items;
-  return state.items.filter((item) =>
-    `${item.title} ${item.artist} ${item.album} ${item.name}`.toLowerCase().includes(term)
-  );
+  const matches = term
+    ? state.items.filter((item) =>
+        `${item.title} ${item.artist} ${item.album} ${item.name}`.toLowerCase().includes(term)
+      )
+    : state.items;
+  return sortItems(matches);
 }
 
 function renderLibrary() {
@@ -1713,6 +1755,17 @@ trackList.addEventListener("keydown", (event) => {
 
 filterInput.addEventListener("input", () => {
   state.filter = filterInput.value;
+  state.editing = null;
+  renderLibrary();
+});
+
+if (sortInput) sortInput.addEventListener("change", () => {
+  state.sort = SORT_ORDERS.includes(sortInput.value) ? sortInput.value : "added";
+  try {
+    localStorage.setItem(SORT_KEY, state.sort);
+  } catch (err) {
+    /* the choice still holds for this visit */
+  }
   state.editing = null;
   renderLibrary();
 });

@@ -168,6 +168,14 @@
       <h2 id="library-heading">Library <span class="library-count" id="file-count" aria-live="polite">…</span></h2>
       <div class="library-tools">
         <button class="ghost" id="undo-edit" type="button" hidden>Undo last edit</button>
+        <select id="sort" aria-label="Sort the library" title="Sort the library">
+          <option value="added">Recently added</option>
+          <option value="title">Title A–Z</option>
+          <option value="title-desc">Title Z–A</option>
+          <option value="artist">Artist A–Z</option>
+          <option value="longest">Longest first</option>
+          <option value="shortest">Shortest first</option>
+        </select>
         <input id="filter" type="search" name="filter" autocomplete="off" placeholder="Filter by title, artist or album…" aria-label="Filter the library">
       </div>
     </div>
