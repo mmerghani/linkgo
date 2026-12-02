@@ -2839,6 +2839,8 @@
 <li>Spotify links go to spotDL, which also writes tags, cover art and lyrics.</li>
 <li>Everything else — YouTube, SoundCloud, TikTok, Instagram, … — goes to yt-dlp.</li>
 <li>Only <code>http://</code> and <code>https://</code> links are accepted, and a link already in the batch is ignored.</li>
+<li>Some pages play audio but never serve a file. Linkgo does not scrape those pages: the job stops
+  with a note pointing at <strong>Record a Tab</strong>, which captures what the tab is already playing.</li>
 <li>Each link becomes a row in the queue with a progress line. A running download can be cancelled,
   and a finished or failed row can be cleared with <strong>Forget</strong>.</li>
 </ul>
