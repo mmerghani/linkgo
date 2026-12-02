@@ -60,7 +60,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "25"
+UI_VERSION = "26"
 
 
 # --------------------------------------------------------------------------- #
@@ -700,6 +700,15 @@ class TrashRequest(BaseModel):
     paths: List[str] = []
 
 
+class PlaylistCreate(BaseModel):
+    name: str
+    paths: List[str] = []
+
+
+class PlaylistPaths(BaseModel):
+    paths: List[str] = []
+
+
 @app.get("/api/library")
 def library() -> dict:
     return {"items": scan_library()}
@@ -767,6 +776,133 @@ def toggle_folder(payload: FolderToggle) -> dict:
     with _cache_lock:
         _cache.clear()
     return {"ok": True, "included": payload.included}
+
+
+# --------------------------------------------------------------------------- #
+# playlists
+# --------------------------------------------------------------------------- #
+
+PLAYLISTS_PATH = Path.home() / "Library" / "Application Support" / "Linkgo" / "playlists.json"
+PLAYLISTS_LOCK = threading.Lock()
+PLAYLIST_MAX = 200
+
+
+def load_playlists() -> List[dict]:
+    """Saved playlists, straight off disk; a missing or broken file is just empty."""
+    try:
+        data = json.loads(PLAYLISTS_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    rows = data.get("playlists") if isinstance(data, dict) else None
+    if not isinstance(rows, list):
+        return []
+    clean: List[dict] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        name = str(row.get("name") or "").strip()[:80]
+        playlist_id = str(row.get("id") or "").strip()
+        paths = row.get("paths")
+        if not name or not playlist_id or not isinstance(paths, list):
+            continue
+        clean.append(
+            {
+                "id": playlist_id,
+                "name": name,
+                "paths": [str(path) for path in paths if isinstance(path, str)],
+            }
+        )
+    return clean[:PLAYLIST_MAX]
+
+
+def save_playlists(rows: List[dict]) -> None:
+    PLAYLISTS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    temp = PLAYLISTS_PATH.with_name("playlists.tmp")
+    temp.write_text(json.dumps({"playlists": rows}, indent=2, ensure_ascii=False), encoding="utf-8")
+    temp.replace(PLAYLISTS_PATH)
+
+
+def _playlist_public(row: dict) -> dict:
+    return {"id": row["id"], "name": row["name"], "paths": list(row["paths"]), "count": len(row["paths"])}
+
+
+def _playlist(rows: List[dict], playlist_id: str) -> dict:
+    for row in rows:
+        if row["id"] == playlist_id:
+            return row
+    raise HTTPException(status_code=404, detail="That playlist is gone.")
+
+
+def _library_paths(paths: List[str]) -> List[str]:
+    """Keep the files that are still in the music folder, as relative paths."""
+    root = MUSIC_ROOT.resolve()
+    kept: List[str] = []
+    for raw in paths:
+        try:
+            target = safe_path(str(raw))
+        except HTTPException:
+            continue
+        rel = str(target.relative_to(root))
+        if rel not in kept:
+            kept.append(rel)
+    return kept
+
+
+@app.get("/api/playlists")
+def playlists() -> dict:
+    with PLAYLISTS_LOCK:
+        rows = load_playlists()
+    return {"playlists": [_playlist_public(row) for row in rows]}
+
+
+@app.post("/api/playlists")
+def create_playlist(payload: PlaylistCreate) -> dict:
+    name = payload.name.strip()[:80]
+    if not name:
+        raise HTTPException(status_code=400, detail="Give the playlist a name.")
+    with PLAYLISTS_LOCK:
+        rows = load_playlists()
+        if len(rows) >= PLAYLIST_MAX:
+            raise HTTPException(status_code=400, detail=f"{PLAYLIST_MAX} playlists is the limit.")
+        row = {"id": uuid.uuid4().hex[:10], "name": name, "paths": _library_paths(payload.paths)}
+        rows.append(row)
+        save_playlists(rows)
+    return {"playlist": _playlist_public(row)}
+
+
+@app.post("/api/playlists/{playlist_id}/add")
+def add_to_playlist(playlist_id: str, payload: PlaylistPaths) -> dict:
+    paths = _library_paths(payload.paths)
+    if not paths:
+        raise HTTPException(status_code=400, detail="That file is not in the music folder any more.")
+    with PLAYLISTS_LOCK:
+        rows = load_playlists()
+        row = _playlist(rows, playlist_id)
+        for path in paths:
+            if path not in row["paths"]:
+                row["paths"].append(path)
+        save_playlists(rows)
+    return {"playlist": _playlist_public(row)}
+
+
+@app.post("/api/playlists/{playlist_id}/remove")
+def remove_from_playlist(playlist_id: str, payload: PlaylistPaths) -> dict:
+    dropping = {str(path) for path in payload.paths}
+    with PLAYLISTS_LOCK:
+        rows = load_playlists()
+        row = _playlist(rows, playlist_id)
+        row["paths"] = [path for path in row["paths"] if path not in dropping]
+        save_playlists(rows)
+    return {"playlist": _playlist_public(row)}
+
+
+@app.delete("/api/playlists/{playlist_id}")
+def delete_playlist(playlist_id: str) -> dict:
+    with PLAYLISTS_LOCK:
+        rows = load_playlists()
+        _playlist(rows, playlist_id)
+        save_playlists([row for row in rows if row["id"] != playlist_id])
+    return {"ok": True}
 
 
 def _file_digest(path: Path, chunk: int = 1 << 20) -> Optional[str]:

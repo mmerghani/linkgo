@@ -867,7 +867,9 @@ textarea#links:focus {
 
 /* ------------------------------------------------------------ rename panel */
 
-.row-rename {
+.row-rename,
+.row-next,
+.row-add {
   width: 36px;
   height: 36px;
   display: grid;
@@ -879,7 +881,9 @@ textarea#links:focus {
   cursor: pointer;
 }
 
-.row-rename:hover { color: var(--text); background: rgba(255, 255, 255, 0.1); }
+.row-rename:hover,
+.row-next:hover,
+.row-add:hover { color: var(--text); background: rgba(255, 255, 255, 0.1); }
 
 .row.is-editing,
 .row.is-editing:hover { background: rgba(255, 255, 255, 0.07); }
@@ -1395,4 +1399,104 @@ input[type="range"] {
   .ghost:hover,
   .row-play:hover,
   .transport:hover { transform: none; }
+}
+
+/* ------------------------------------------------------ playlists & play next */
+
+#queue-toggle { position: relative; }
+
+.queue-badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--green);
+  color: #06170c;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+}
+
+.playlist-row {
+  padding: 2px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.playlist-line,
+.playnext-row,
+.playlist-track {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 6px;
+}
+
+.playlist-track {
+  padding: 4px 6px 4px 18px;
+  border-top: 1px solid var(--hairline);
+}
+
+.playlist-line .ghost,
+.playnext-row .ghost,
+.playlist-track .ghost {
+  padding: 5px 10px;
+  font-size: 11.5px;
+}
+
+.playlist-name {
+  font: inherit;
+  font-weight: 600;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  padding: 4px 2px;
+  cursor: pointer;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.playlist-name:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.playlist-tracks {
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.playlist-line .import-meta { margin-left: auto; }
+
+.playnext-row .import-name { flex: 1 1 auto; }
+
+.playnext-index {
+  min-width: 14px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.playlist-form {
+  justify-content: flex-start;
+  align-items: center;
+}
+
+.playlist-form input {
+  flex: 1 1 180px;
+  min-width: 0;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  padding: 9px 12px;
+}
+
+.playlist-form input:focus {
+  outline: none;
+  border-color: var(--green);
 }

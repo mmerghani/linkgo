@@ -24,6 +24,7 @@
       <button class="ghost" id="import-downloads" type="button">Import from Downloads</button>
       <button class="ghost" id="open-folders" type="button" title="Choose which folders under ~/Music are part of the library">Folders</button>
       <button class="ghost" id="open-duplicates" type="button" title="Find the same audio more than once">Duplicates</button>
+      <button class="ghost" id="open-playlists" type="button" title="Saved playlists that play in order">Playlists</button>
       <button class="ghost" id="open-folder" type="button">Show Folder</button>
       <button class="ghost" id="quit" type="button">Quit Linkgo</button>
     </div>
@@ -91,6 +92,31 @@
     <ul class="imports-list" id="duplicates-list"></ul>
     <div class="imports-actions">
       <button class="primary" id="duplicates-trash" type="button" disabled>Move selected to Trash</button>
+    </div>
+  </section>
+
+  <section class="imports" id="playlists" hidden aria-labelledby="playlists-heading">
+    <div class="imports-head">
+      <h2 id="playlists-heading">Playlists</h2>
+      <button class="import-close" id="playlists-close" type="button" aria-label="Close playlists">×</button>
+    </div>
+    <p class="imports-note" id="playlists-note">Saved lists that play in order.</p>
+    <ul class="imports-list" id="playlists-list"></ul>
+    <form class="imports-actions playlist-form" id="playlist-form">
+      <input id="playlist-name" type="text" maxlength="80" autocomplete="off" placeholder="New playlist name" aria-label="New playlist name">
+      <button class="primary" id="playlist-create" type="submit">Create</button>
+    </form>
+  </section>
+
+  <section class="imports" id="playnext" hidden aria-labelledby="playnext-heading">
+    <div class="imports-head">
+      <h2 id="playnext-heading">Play next</h2>
+      <button class="import-close" id="playnext-close" type="button" aria-label="Close the play-next queue">×</button>
+    </div>
+    <p class="imports-note" id="playnext-note">Nothing queued yet.</p>
+    <ul class="imports-list" id="playnext-list"></ul>
+    <div class="imports-actions">
+      <button class="ghost" id="playnext-clear" type="button">Clear queue</button>
     </div>
   </section>
 
@@ -172,6 +198,13 @@
         <polyline points="7 23 3 19 7 15"/>
         <path d="M21 13v2a4 4 0 0 1-4 4H3"/>
       </svg>
+    </button>
+    <button class="transport ghost" id="queue-toggle" type="button" aria-label="Play next: empty" aria-pressed="false" title="Play next">
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 6h10M4 12h10M4 18h6"/>
+        <path d="M19 12v6M16 15h6"/>
+      </svg>
+      <span class="queue-badge" id="queue-count" hidden></span>
     </button>
     <button class="transport ghost" id="lyrics-toggle" type="button" aria-label="Show lyrics" aria-pressed="false" title="Lyrics" disabled>
       <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">

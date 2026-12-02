@@ -60,6 +60,25 @@ Tick the copies you do not want and press **Move N files to Trash**: they go to 
 Finder would have put them, so nothing is lost until you empty it. The groups refresh after each
 clean-up.
 
+## Playlists and what plays next
+
+Two ways to line up what you hear next, neither of which touches the files themselves.
+
+**Play next.** The arrow button on a row parks that track after the one playing, and the list button
+in the player bar shows what is lined up, with **Play now** and **Remove** on each entry. The queue
+survives a reload, is consumed one track at a time as each song ends, and an empty queue leaves normal
+playback (and shuffle/repeat) alone.
+
+**Playlists.** The **Playlists** button in the header keeps named lists in
+`~/Library/Application Support/Linkgo/playlists.json`. Add a track with the **+** button on its row,
+which opens the playlist picker; name a new list right there and the track goes into it. Click a list
+name to see its tracks, play one, or remove it; **Delete** removes the list and leaves every file in
+the library. Starting a playlist makes that list the play order, so next, previous and repeat walk the
+playlist rather than the whole library — click any library row to go back to the library order.
+
+Playlists store file paths, not copies. Renaming or deleting a file therefore leaves an entry pointing
+at the old path; it is skipped when the playlist plays, and shows as "not in the library" in the list.
+
 ## Lyrics
 
 While a track plays, the lines button in the player looks the song up on [LRCLIB](https://lrclib.net), a

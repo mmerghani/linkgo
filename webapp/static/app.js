@@ -12,6 +12,11 @@ const state = {
   repeat: "off", // off | all | one
   history: [],
   shuffleBag: [],
+  playlists: [],
+  playSource: { type: "library" }, // library | playlist
+  playNext: [],
+  addTarget: null,
+  openPlaylist: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -41,6 +46,17 @@ const prevButton = $("prev");
 const nextButton = $("next");
 const shuffleButton = $("shuffle");
 const repeatButton = $("repeat");
+const queueToggle = $("queue-toggle");
+const queueCount = $("queue-count");
+const playNextSection = $("playnext");
+const playNextList = $("playnext-list");
+const playNextNote = $("playnext-note");
+const playNextClear = $("playnext-clear");
+const playlistsSection = $("playlists");
+const playlistsList = $("playlists-list");
+const playlistsNote = $("playlists-note");
+const playlistForm = $("playlist-form");
+const playlistName = $("playlist-name");
 const nowTitle = $("now-title");
 const nowMeta = $("now-meta");
 const seek = $("seek");
@@ -265,6 +281,17 @@ function rowMarkup(item) {
         <button class="row-rename" type="button" aria-label="Rename ${escapeHtml(item.title)}" title="Rename">
           <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
             <path d="${PENCIL_ICON}" fill="currentColor"/>
+          </svg>
+        </button>
+        <button class="row-next" type="button" data-title="${escapeHtml(item.title)}" aria-label="Play ${escapeHtml(item.title)} next" title="Play next">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+            <path d="M5 5v14l8.5-7z" fill="currentColor"/>
+            <rect x="16" y="5" width="3" height="14" rx="1" fill="currentColor"/>
+          </svg>
+        </button>
+        <button class="row-add" type="button" data-title="${escapeHtml(item.title)}" aria-label="Add ${escapeHtml(item.title)} to a playlist" title="Add to playlist">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M12 5v14M5 12h14"/>
           </svg>
         </button>
         <button class="row-play" type="button" data-title="${escapeHtml(item.title)}" aria-label="Play ${escapeHtml(item.title)}">
@@ -542,6 +569,12 @@ function togglePlayback() {
 /* ------------------------------------------------------------ play order */
 
 function queueNow() {
+  if (state.playSource.type === "playlist") {
+    const byPath = new Map(state.items.map((item) => [item.path, item]));
+    const items = state.playSource.paths.map((path) => byPath.get(path)).filter(Boolean);
+    if (items.length) return items;
+    state.playSource = { type: "library" };
+  }
   return visibleItems();
 }
 
@@ -559,6 +592,18 @@ function shuffledPaths(queue, exclude) {
 }
 
 function nextTrack({ fromEnded = false } = {}) {
+  // anything parked with "Play next" jumps the regular order
+  if (state.playNext.length) {
+    const path = state.playNext.shift();
+    savePlayNext();
+    paintQueueBadge();
+    const queued = itemByPath(path);
+    if (queued) {
+      startItem(queued);
+      return;
+    }
+  }
+
   const queue = queueNow();
   if (!queue.length) return;
 
@@ -650,6 +695,325 @@ function paintRepeat() {
   repeatButton.setAttribute("aria-label", labels[state.repeat]);
   repeatButton.title = `Repeat: ${state.repeat}`;
 }
+
+/* -------------------------------------------------------- playlists & queue */
+
+const PLAYNEXT_KEY = "linkgo.playNext";
+
+function itemByPath(path) {
+  return state.items.find((item) => item.path === path) || null;
+}
+
+function loadPlayNext() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PLAYNEXT_KEY) || "[]");
+    if (Array.isArray(saved)) {
+      state.playNext = saved.filter((path) => typeof path === "string");
+    }
+  } catch (err) {
+    state.playNext = [];
+  }
+  paintQueueBadge();
+}
+
+function savePlayNext() {
+  try {
+    localStorage.setItem(PLAYNEXT_KEY, JSON.stringify(state.playNext));
+  } catch (err) {
+    /* no storage: the queue simply lives for this session */
+  }
+}
+
+function paintQueueBadge() {
+  const count = state.playNext.length;
+  queueCount.hidden = count === 0;
+  queueCount.textContent = String(count);
+  queueToggle.setAttribute("aria-pressed", String(!playNextSection.hidden));
+  queueToggle.setAttribute("aria-label", count ? `Play next: ${count} queued` : "Play next: empty");
+  if (!playNextSection.hidden) renderPlayNext();
+}
+
+function enqueueNext(item) {
+  if (state.playing && state.playing.path === item.path) {
+    flash("That track is already playing. Queue another one to follow it.");
+    return;
+  }
+  if (state.playNext.includes(item.path)) {
+    flash(`“${item.title}” is already queued up.`, false);
+    return;
+  }
+  state.playNext.push(item.path);
+  savePlayNext();
+  paintQueueBadge();
+  flash(`“${item.title}” plays after this one.`, false);
+}
+
+function renderPlayNext() {
+  playNextList.innerHTML = state.playNext
+    .map((path, index) => {
+      const item = itemByPath(path);
+      const title = item ? item.title : path.split("/").pop();
+      const meta = item ? item.artist || "" : "not in the library";
+      return `
+      <li class="playnext-row">
+        <span class="playnext-index" aria-hidden="true">${index + 1}</span>
+        <span class="import-name">${escapeHtml(title)}</span>
+        <span class="import-meta">${escapeHtml(meta)}</span>
+        <button class="ghost playnext-play" type="button" data-index="${index}">Play now</button>
+        <button class="ghost playnext-remove" type="button" data-index="${index}" aria-label="Remove ${escapeHtml(title)} from the queue">Remove</button>
+      </li>`;
+    })
+    .join("");
+  playNextClear.disabled = state.playNext.length === 0;
+  playNextNote.textContent = state.playNext.length
+    ? `${state.playNext.length} track${state.playNext.length === 1 ? "" : "s"} lined up after the current one.`
+    : "Nothing queued yet. The arrow button on a row parks that track after the one playing.";
+}
+
+function openPlayNext() {
+  closePanels();
+  playNextSection.hidden = false;
+  renderPlayNext();
+  paintQueueBadge();
+}
+
+function playQueued(index) {
+  const [path] = state.playNext.splice(index, 1);
+  if (!path) return;
+  savePlayNext();
+  paintQueueBadge();
+  const item = itemByPath(path);
+  if (!item) {
+    flash("That file left the library, so it cannot play.");
+    return;
+  }
+  startItem(item);
+}
+
+playNextList.addEventListener("click", (event) => {
+  const play = event.target.closest(".playnext-play");
+  if (play) {
+    playQueued(Number(play.dataset.index));
+    return;
+  }
+  const remove = event.target.closest(".playnext-remove");
+  if (remove) {
+    state.playNext.splice(Number(remove.dataset.index), 1);
+    savePlayNext();
+    paintQueueBadge();
+  }
+});
+
+playNextClear.addEventListener("click", () => {
+  state.playNext = [];
+  savePlayNext();
+  paintQueueBadge();
+});
+
+queueToggle.addEventListener("click", () => {
+  if (playNextSection.hidden) openPlayNext();
+  else {
+    playNextSection.hidden = true;
+    paintQueueBadge();
+  }
+});
+
+$("playnext-close").addEventListener("click", () => {
+  playNextSection.hidden = true;
+  paintQueueBadge();
+});
+
+async function fetchPlaylists() {
+  const response = await fetch("/api/playlists");
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.detail || "Could not read the playlists.");
+  state.playlists = Array.isArray(data.playlists) ? data.playlists : [];
+  return state.playlists;
+}
+
+function playlistTrackRow(playlistId, path) {
+  const item = itemByPath(path);
+  const title = item ? item.title : path.split("/").pop();
+  const meta = item ? item.artist || "" : "not in the library";
+  return `
+      <li class="playlist-track">
+        <button class="ghost playlist-track-play" type="button" data-id="${playlistId}" data-path="${encodeURIComponent(path)}">Play</button>
+        <span class="import-name">${escapeHtml(title)}</span>
+        <span class="import-meta">${escapeHtml(meta)}</span>
+        <button class="ghost playlist-track-remove" type="button" data-id="${playlistId}" data-path="${encodeURIComponent(path)}" aria-label="Remove ${escapeHtml(title)} from this playlist">Remove</button>
+      </li>`;
+}
+
+function playlistRow(row) {
+  const action = state.addTarget
+    ? `<button class="primary playlist-add" type="button" data-id="${row.id}">Add</button>`
+    : `<button class="ghost playlist-play" type="button" data-id="${row.id}">Play</button>`;
+  const open = state.openPlaylist === row.id;
+  const tracks = row.paths.length
+    ? row.paths.map((path) => playlistTrackRow(row.id, path)).join("")
+    : `<li class="playlist-track"><span class="import-name">Empty — use the + button on a row to add a track.</span></li>`;
+  return `
+      <li class="playlist-row">
+        <div class="playlist-line">
+          ${action}
+          <button class="playlist-name" type="button" data-id="${row.id}" aria-expanded="${open}">${escapeHtml(row.name)}</button>
+          <span class="import-meta">${row.count} ${row.count === 1 ? "track" : "tracks"}</span>
+          <button class="ghost playlist-delete" type="button" data-id="${row.id}" aria-label="Delete ${escapeHtml(row.name)}">Delete</button>
+        </div>
+        ${open ? `<ul class="playlist-tracks">${tracks}</ul>` : ""}
+      </li>`;
+}
+
+function renderPlaylistsList() {
+  playlistsList.innerHTML = state.playlists.length
+    ? state.playlists.map(playlistRow).join("")
+    : `<li class="playlist-row"><span class="import-name">No playlists yet. Name one below.</span></li>`;
+}
+
+async function openPlaylists(item = null) {
+  closePanels();
+  state.addTarget = item ? item.path : null;
+  state.openPlaylist = null;
+  playlistsSection.hidden = false;
+  playlistsNote.textContent = item
+    ? `Choose a playlist for “${item.title}”.`
+    : "Saved lists that play in order. Click a name to see its tracks.";
+  playlistsList.innerHTML = `<li class="playlist-row"><span class="import-name">Loading…</span></li>`;
+  try {
+    await fetchPlaylists();
+    renderPlaylistsList();
+  } catch (err) {
+    playlistsNote.textContent = err.message || "Could not read the playlists.";
+  }
+}
+
+function playPlaylist(row, startPath = null) {
+  const byPath = new Map(state.items.map((item) => [item.path, item]));
+  const paths = row.paths.filter((path) => byPath.has(path));
+  if (!paths.length) {
+    flash("Every track in that playlist has left the library.");
+    return;
+  }
+  const index = startPath ? Math.max(0, paths.indexOf(startPath)) : 0;
+  state.playSource = { type: "playlist", id: row.id, name: row.name, paths };
+  state.playNext = [];
+  savePlayNext();
+  paintQueueBadge();
+  playlistsSection.hidden = true;
+  flash(`Playing “${row.name}”.`, false);
+  startItem(byPath.get(paths[index]));
+}
+
+playlistsList.addEventListener("click", async (event) => {
+  const target = event.target;
+  const holder = target.closest("[data-id]");
+  const row = holder ? state.playlists.find((entry) => entry.id === holder.dataset.id) : null;
+  if (!row) return;
+
+  if (target.closest(".playlist-play")) {
+    playPlaylist(row);
+    return;
+  }
+
+  if (target.closest(".playlist-name")) {
+    state.openPlaylist = state.openPlaylist === row.id ? null : row.id;
+    renderPlaylistsList();
+    return;
+  }
+
+  try {
+    if (target.closest(".playlist-add")) {
+      if (!state.addTarget) return;
+      const response = await fetch(`/api/playlists/${row.id}/add`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ paths: [state.addTarget] }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || "Could not add that track.");
+      state.playlists = state.playlists.map((entry) => (entry.id === data.playlist.id ? data.playlist : entry));
+      state.addTarget = null;
+      playlistsNote.textContent = `Added to “${data.playlist.name}”.`;
+      renderPlaylistsList();
+      flash(`Added to “${data.playlist.name}”.`, false);
+      return;
+    }
+
+    const trackPlay = target.closest(".playlist-track-play");
+    if (trackPlay) {
+      playPlaylist(row, decodeURIComponent(trackPlay.dataset.path));
+      return;
+    }
+
+    const trackRemove = target.closest(".playlist-track-remove");
+    if (trackRemove) {
+      const response = await fetch(`/api/playlists/${row.id}/remove`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ paths: [decodeURIComponent(trackRemove.dataset.path)] }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || "Could not remove that track.");
+      state.playlists = state.playlists.map((entry) => (entry.id === data.playlist.id ? data.playlist : entry));
+      renderPlaylistsList();
+      return;
+    }
+
+    if (target.closest(".playlist-delete")) {
+      if (!window.confirm(`Delete “${row.name}”? The files stay in your library.`)) return;
+      const response = await fetch(`/api/playlists/${row.id}`, { method: "DELETE" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || "Could not delete that playlist.");
+      state.playlists = state.playlists.filter((entry) => entry.id !== row.id);
+      if (state.playSource.type === "playlist" && state.playSource.id === row.id) {
+        state.playSource = { type: "library" };
+      }
+      renderPlaylistsList();
+      flash(`Deleted “${row.name}”. The files are still in the library.`, false);
+    }
+  } catch (err) {
+    playlistsNote.textContent = err.message || "Could not reach the local server.";
+  }
+});
+
+playlistForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const name = playlistName.value.trim();
+  if (!name) {
+    playlistsNote.textContent = "Give the playlist a name.";
+    return;
+  }
+  const createButton = $("playlist-create");
+  createButton.disabled = true;
+  try {
+    const body = { name };
+    if (state.addTarget) body.paths = [state.addTarget];
+    const response = await fetch("/api/playlists", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || "Could not create that playlist.");
+    state.playlists = [...state.playlists, data.playlist];
+    playlistName.value = "";
+    state.addTarget = null;
+    playlistsNote.textContent = "Saved lists that play in order. Click a name to see its tracks.";
+    renderPlaylistsList();
+    flash(`Created “${data.playlist.name}”.`, false);
+  } catch (err) {
+    playlistsNote.textContent = err.message || "Could not reach the local server.";
+  } finally {
+    createButton.disabled = false;
+  }
+});
+
+$("open-playlists").addEventListener("click", () => openPlaylists());
+$("playlists-close").addEventListener("click", () => {
+  playlistsSection.hidden = true;
+});
+
+loadPlayNext();
 
 /* --------------------------------------------------------------- lyrics */
 
@@ -1046,6 +1410,16 @@ trackList.addEventListener("click", async (event) => {
     return;
   }
 
+  if (event.target.closest(".row-next")) {
+    enqueueNext(item);
+    return;
+  }
+
+  if (event.target.closest(".row-add")) {
+    openPlaylists(item);
+    return;
+  }
+
   if (event.target.closest(".row-reveal")) {
     fetch("/api/reveal", {
       method: "POST",
@@ -1060,6 +1434,7 @@ trackList.addEventListener("click", async (event) => {
   if (same && !media.paused) {
     media.pause();
   } else {
+    state.playSource = { type: "library" };
     startItem(item);
   }
 });
@@ -1362,6 +1737,9 @@ function closePanels() {
   importsSection.hidden = true;
   foldersSection.hidden = true;
   duplicatesSection.hidden = true;
+  playlistsSection.hidden = true;
+  playNextSection.hidden = true;
+  paintQueueBadge();
 }
 
 function folderRow(folder) {
