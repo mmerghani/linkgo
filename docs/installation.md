@@ -95,8 +95,9 @@ server only listens on the loopback address, so nothing is exposed to the networ
 
 ## Recording audio from a tab
 
-Some sites stream a track but never hand over a file — the site's free plan is why this exists, but
-nothing about it is Site-specific: any tab works.
+Plenty of places stream a track but never hand over a file: a radio show, a live set, an artist's
+player page, a page that only plays while you watch it. Nothing about the recorder is site-specific,
+so any tab that plays audio works.
 
 1. Open the song in its own browser tab and press play.
 1. In Linkgo, choose **Record a Tab**. Set **Title** and **Artist** if you want them written into

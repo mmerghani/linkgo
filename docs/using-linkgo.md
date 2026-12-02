@@ -9,7 +9,7 @@ Paste one link per line into the field at the top and press **Download** (or jus
 — <kbd>Shift</kbd> + <kbd>Enter</kbd> adds another line).
 
 - Spotify links go to spotDL, which also writes tags, cover art and lyrics.
-- Everything else — YouTube, SoundCloud, TikTok, Instagram, Site, … — goes to yt-dlp.
+- Everything else — YouTube, SoundCloud, TikTok, Instagram, … — goes to yt-dlp.
 - Only `http://` and `https://` links are accepted, and a link already in the batch is ignored.
 - Each link becomes a row in the queue with a progress line. A running download can be cancelled,
   and a finished or failed row can be cleared with **Forget**.

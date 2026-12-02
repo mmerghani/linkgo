@@ -60,7 +60,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "23"
+UI_VERSION = "24"
 
 
 # --------------------------------------------------------------------------- #
@@ -553,7 +553,7 @@ def _tag_recording(path: Path, title: str, artist: str, cover: Optional[bytes]) 
         if TPE1 is not None:
             tags.add(TPE1(encoding=3, text=[artist]))
         if TALB is not None:
-            tags.add(TALB(encoding=3, text=["Site"]))
+            tags.add(TALB(encoding=3, text=["Linkgo"]))
         if cover and APIC is not None:
             mime = "image/png" if cover[:4] == b"\x89PNG" else "image/jpeg"
             tags.add(APIC(encoding=3, mime=mime, type=3, desc="Cover", data=cover))
@@ -565,7 +565,7 @@ def _tag_recording(path: Path, title: str, artist: str, cover: Optional[bytes]) 
 
 def _safe_stem(text: str, limit: int = 120) -> str:
     stem = BAD_NAME_RE.sub("", text or "").strip(" .")
-    return (stem or "Site song")[:limit].strip(" .") or "Site song"
+    return (stem or "Untitled")[:limit].strip(" .") or "Untitled"
 
 
 def run_job(job: Job) -> None:

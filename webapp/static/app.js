@@ -110,7 +110,7 @@ function jobLabel(job) {
 }
 
 function jobMeta(job) {
-  const source = { spotify: "Spotify", site: "Site" }[job.kind] || "yt-dlp";
+  const source = { spotify: "Spotify", site: "link" }[job.kind] || "yt-dlp";
   const parts = [source];
   if (job.mode === "video") parts.push("video");
   if (job.status === "queued") parts.push("waiting for a free slot");
@@ -293,7 +293,7 @@ function renderLibrary() {
   if (!state.items.length) {
     emptyNote.hidden = false;
     emptyNote.textContent =
-      "Nothing in the crate yet. Paste a link above — Spotify, Site, YouTube, TikTok, Instagram and the rest all work.";
+      "Nothing in the crate yet. Paste a link above — Spotify, YouTube, TikTok, Instagram and the rest all work.";
   } else if (!items.length) {
     emptyNote.hidden = false;
     emptyNote.textContent = `No files match “${state.filter.trim()}”.`;

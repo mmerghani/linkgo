@@ -28,9 +28,9 @@ launch asks for permission to read your Downloads folder, which the import featu
 ## Record a Tab
 
 This is the feature Linkgo was built around: it records the audio **any** browser tab is playing and
-saves it as a tagged mp3, for sites that stream a song but will not hand you the file. the site's free
-plan is what it was made for, but nothing about it is Site-specific — a radio show, a live set or
-any other tab works the same way.
+saves it as a tagged mp3, for everywhere that streams a song but never offers it as a file — a radio
+show, a live set, an artist's player page, a page that only plays while you are looking at it. Nothing
+about the recorder is site-specific: if a tab can play it, Linkgo can capture it.
 
 Open the song in its own browser tab, press **Record a Tab**, pick **Start Recording**, choose that
 tab in the share dialog and tick **Also share tab audio**. Press **Stop and Save** when the track
