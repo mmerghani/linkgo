@@ -803,25 +803,29 @@ textarea#links:focus {
 
 .chip-count { font-variant-numeric: tabular-nums; opacity: 0.75; }
 
+/* Only exists while rows are ticked, and only as wide as its own controls. */
 .selection {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
+  max-width: 100%;
   margin: 0 0 12px;
-  padding: 8px 10px 8px 16px;
+  padding: 4px 6px 4px 14px;
   background: var(--card);
   border: 1px solid var(--hairline);
   border-radius: var(--r-pill);
 }
 
-.selection-count { font-size: 13px; font-weight: 600; }
+.selection[hidden] { display: none; }
+
+.selection-count { font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 .selection-action {
   font: inherit;
   font-size: 12.5px;
   font-weight: 600;
-  padding: 7px 14px;
+  padding: 6px 12px;
   color: var(--text);
   background: transparent;
   border: 1px solid var(--hairline-strong);
@@ -842,7 +846,7 @@ textarea#links:focus {
   color: var(--muted);
   background: none;
   border: 0;
-  padding: 7px 8px;
+  padding: 6px 8px;
   cursor: pointer;
   text-decoration: underline;
   text-underline-offset: 3px;
