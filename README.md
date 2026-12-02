@@ -32,13 +32,13 @@ everywhere that streams something but never offers it as a file — a radio show
 artist's player page, a page that only plays while you are looking at it. Nothing about the recorder
 is site-specific: if a tab can play it, Linkgo can capture it.
 
-Open the song or clip in its own browser tab, press **Record a Tab**, pick **Start Recording**, choose
+Open the song or clip in its own browser tab, switch to the **Record a Tab** tab beside Paste a Link, pick **Start Recording**, choose
 that tab in the share dialog and tick **Also share tab audio**. Press **Stop and Save** when it ends
 and the take lands in `~/Music`, ready to play. **Audio** (the default) saves a tagged mp3; **Video**
 keeps the picture and the sound and saves an mp4, using the same Title and Artist fields. Sound is
 captured digitally, so headphones and speaker volume make no difference.
 
-![The Linkgo page: a paste field with Audio and Video modes, the Record a Tab panel open, and the player bar at the bottom](docs/images/linkgo-app.png)
+![The Linkgo page: the Paste a Link and Record a Tab tabs, the Audio and Video modes, and the player bar at the bottom](docs/images/linkgo-app.png)
 
 ## Library and player
 

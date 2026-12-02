@@ -100,7 +100,7 @@ artist's player page, a page that only plays while you watch it. Nothing about t
 site-specific, so any tab that plays works.
 
 1. Open the song or clip in its own browser tab and press play.
-1. In Linkgo, choose **Record a Tab**. Pick **Audio** or **Video** — Audio is the default and saves a
+1. In Linkgo, open the **Record a Tab** tab beside Paste a Link. Pick **Audio** or **Video** — Audio is the default and saves a
    tagged mp3, Video keeps the picture and the sound and saves an mp4. Set **Title** and **Artist**
    if you want them written into the file's tags.
 1. Press **Start Recording**, pick the tab in the share dialog, and tick **Also share tab audio**.

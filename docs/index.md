@@ -7,10 +7,10 @@
 - Downloads land in `~/Music` as a library you can play, rename in place and reveal, with imports from `~/Downloads` and audio captured from a browser tab saved as tagged mp3s.
 
 It runs entirely on your machine, only listens on `127.0.0.1:8791`, and needs no account. It can
-also record the audio of any browser tab — [**Record a Tab**](installation.md#recording-audio-from-a-tab)
+also record the audio — or the picture — of any browser tab — [**Record a Tab**](installation.md#recording-audio-from-a-tab)
 — for sites that stream a song but will not give you the file.
 
-![The Linkgo page: a paste field with Audio and Video modes, the Record a Tab panel open, and the player bar at the bottom](images/linkgo-app.png)
+![The Linkgo page: the Paste a Link and Record a Tab tabs, the Audio and Video modes, and the player bar at the bottom](images/linkgo-app.png)
 
 ## Setup
 

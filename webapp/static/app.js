@@ -1771,18 +1771,36 @@ const captureConstraints = {
   autoGainControl: false,
 };
 
-$("record-tab").addEventListener("click", () => {
-  recorderSection.hidden = false;
-  recordStatus.textContent = "";
-  $("record-title").focus();
-});
+const pasteSection = $("paste-surface");
+const pasteTagline = $("paste-tagline");
+const surfaceTabs = Array.from(document.querySelectorAll("[data-surface]"));
 
-$("recorder-close").addEventListener("click", () => {
-  if (activeRecorder && activeRecorder.state === "recording") {
-    recordStatus.textContent = "Stop the recording before closing.";
+function showSurface(name) {
+  const recording = name === "record";
+  if (!recording && activeRecorder && activeRecorder.state === "recording") {
+    recordStatus.textContent = "Stop the recording before going back to pasting.";
     return;
   }
-  recorderSection.hidden = true;
+  pasteSection.hidden = recording;
+  pasteTagline.hidden = recording;
+  recorderSection.hidden = !recording;
+  surfaceTabs.forEach((tab) => {
+    const on = tab.dataset.surface === name;
+    tab.classList.toggle("is-on", on);
+    tab.setAttribute("aria-selected", String(on));
+  });
+  if (recording) {
+    recordStatus.textContent = "";
+    $("record-title").focus({ preventScroll: true });
+  } else {
+    $("links").focus({ preventScroll: true });
+  }
+}
+
+surfaceTabs.forEach((tab) => {
+  tab.addEventListener("click", () => {
+    showSurface(tab.dataset.surface === "record" ? "record" : "paste");
+  });
 });
 
 async function startRecording() {

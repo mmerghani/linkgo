@@ -20,7 +20,6 @@
   <p class="wordmark"><img class="wordmark-mark" src="/static/brand/linkgo-mark.svg" alt="" width="48" height="48">Linkgo</p>
   <div class="head-actions">
     <div class="readout-actions">
-      <button class="ghost" id="record-tab" type="button" title="Record whatever a browser tab is playing — for sites that only stream the song">Record a Tab</button>
       <button class="ghost" id="import-downloads" type="button">Import from Downloads</button>
       <button class="ghost" id="open-folders" type="button" title="Choose which folders under ~/Music are part of the library">Folders</button>
       <button class="ghost" id="open-duplicates" type="button" title="Find the same audio more than once">Duplicates</button>
@@ -32,9 +31,14 @@
 </header>
 
 <main id="main">
-  <p class="tagline lead">Paste a link. It lands in your Music folder with cover art and tags, ready to play.</p>
+  <div class="surface-tabs" role="tablist" aria-label="Paste a link or record a tab">
+    <button class="surface-tab is-on" id="surface-paste-tab" type="button" role="tab" aria-selected="true" aria-controls="paste-surface" data-surface="paste">Paste a Link</button>
+    <button class="surface-tab" id="surface-record-tab" type="button" role="tab" aria-selected="false" aria-controls="recorder" data-surface="record">Record a Tab</button>
+  </div>
 
-  <section class="intake" aria-labelledby="intake-heading">
+  <p class="tagline lead" id="paste-tagline">Paste a link. It lands in your Music folder with cover art and tags, ready to play.</p>
+
+  <section class="intake" id="paste-surface" role="tabpanel" aria-labelledby="surface-paste-tab">
     <h1 id="intake-heading">Paste a Link</h1>
     <form id="add-form" novalidate>
       <label class="field" for="links">
@@ -119,16 +123,16 @@
     </div>
   </section>
 
-  <section class="imports" id="recorder" hidden aria-labelledby="recorder-heading">
-    <div class="imports-head">
-      <h2 id="recorder-heading">Record a Tab</h2>
-      <button class="import-close" id="recorder-close" type="button" aria-label="Close the recorder">×</button>
-    </div>
-    <p class="imports-note">Saves what a browser tab is playing — for everywhere that streams a song or a clip but will not give you the file. Audio becomes a tagged mp3; Video keeps the picture and the sound as an mp4. A radio show, a live set or any other tab works the same way; nothing here is specific to one site.</p>
-    <p class="imports-note">Open the song in its own tab, press <strong>Start</strong>, pick that tab, and tick <strong>Also share tab audio</strong>. The sound is captured digitally, so headphones and volume make no difference — just let the whole thing play without pausing.</p>
-    <div class="record-modes" role="radiogroup" aria-label="Record as">
-      <button class="record-mode is-on" type="button" role="radio" aria-checked="true" data-record-mode="audio">Audio<span>mp3</span></button>
-      <button class="record-mode" type="button" role="radio" aria-checked="false" data-record-mode="video">Video<span>mp4</span></button>
+  <section class="intake" id="recorder" role="tabpanel" aria-labelledby="surface-record-tab" hidden>
+    <h1 id="recorder-heading">Record a Tab</h1>
+    <p class="field-label">No file to download? Linkgo records what the tab plays — audio as a tagged mp3, video with its sound as an mp4.</p>
+    <div class="field-glow record-stage">
+      <div class="record-stage-inner">
+        <span class="record-step"><b>1</b> Play the song in its own tab</span>
+        <span class="record-step"><b>2</b> Press Start and pick that tab</span>
+        <span class="record-step"><b>3</b> Tick “Also share tab audio”</span>
+        <span class="record-stage-note">Any tab works — a radio show, a live set, a site that only streams.</span>
+      </div>
     </div>
     <div class="record-fields">
       <label class="edit-field">
@@ -140,11 +144,22 @@
         <input id="record-artist" type="text" maxlength="200" autocomplete="off" placeholder="Artist">
       </label>
     </div>
-    <div class="record-actions">
-      <button class="primary" id="record-start" type="button">Start Recording</button>
-      <button class="primary record-stop" id="record-stop" type="button" hidden>Stop and Save</button>
-      <span class="record-clock" id="record-clock" aria-live="off"></span>
+    <div class="intake-controls">
+      <div class="modes" role="radiogroup" aria-label="Record as">
+        <button class="mode is-on" type="button" role="radio" aria-checked="true" data-record-mode="audio">
+          <span class="mode-name">Audio</span><span class="mode-note">mp3, tagged</span>
+        </button>
+        <button class="mode" type="button" role="radio" aria-checked="false" data-record-mode="video">
+          <span class="mode-name">Video</span><span class="mode-note">mp4, with sound</span>
+        </button>
+      </div>
+      <div class="record-actions">
+        <button class="primary" id="record-start" type="button">Start Recording</button>
+        <button class="primary record-stop" id="record-stop" type="button" hidden>Stop and Save</button>
+        <span class="record-clock" id="record-clock" aria-live="off"></span>
+      </div>
     </div>
+    <p class="intake-hint">The sound is captured digitally, so headphones and volume make no difference — let the whole thing play without pausing.</p>
     <p class="record-status" id="record-status" role="status" aria-live="polite"></p>
   </section>
 
