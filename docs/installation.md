@@ -114,6 +114,12 @@ captured digitally from the tab, so headphones, speaker volume and room noise ma
 only what the page itself plays is recorded. Tab capture needs Chrome or another Chromium browser;
 browsers without it (such as Safari) are told so when you press Start.
 
+A DRM-protected player (the kind that needs Widevine, as subscription services use) deliberately
+keeps its picture out of screen capture: Chrome hands over the sound but no frames. Linkgo refuses a
+video take that arrives without a picture instead of saving a black clip, and the message says so. If
+an ordinary page still records black, turn off Chrome's graphics acceleration (Settings → System) and
+retry, or share the whole screen rather than the tab.
+
 ## Docker (spotDL CLI only)
 
 The repository also ships a `Dockerfile` and `docker-compose.yml` that run the spotDL command line

@@ -1807,7 +1807,7 @@ async function startRecording() {
     return;
   }
 
-  stream.getVideoTracks().forEach((track) => track.stop()); // sound only
+  // Audio mode drops the picture; Video mode keeps these tracks alive below.
   const [track] = audioTracks;
   try {
     // Chrome's default tab path is the mono voice-call pipeline; ask for plain stereo.

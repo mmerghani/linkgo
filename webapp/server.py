@@ -61,7 +61,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "31"
+UI_VERSION = "32"
 
 
 # --------------------------------------------------------------------------- #
@@ -543,6 +543,30 @@ def build_command(job: Job) -> List[str]:
     if job.mode == "audio":
         return command + ["-x", "--audio-format", "mp3", "--audio-quality", "0"]
     return command + ["-f", "bv*+ba/b", "--merge-output-format", "mp4"]
+
+
+def _has_video_stream(path: Path) -> bool:
+    """True when the converted file actually carries a picture track."""
+    ffprobe = shutil.which("ffprobe")
+    if not ffprobe:
+        ffmpeg = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
+        candidate = Path(ffmpeg).with_name("ffprobe")
+        ffprobe = str(candidate) if candidate.exists() else None
+    if not ffprobe:
+        return True  # cannot check; do not block a recording over it
+    try:
+        result = subprocess.run(
+            [
+                ffprobe, "-v", "error", "-select_streams", "v:0",
+                "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(path),
+            ],
+            capture_output=True,
+            text=True,
+            errors="replace",
+        )
+    except Exception:
+        return True
+    return "video" in (result.stdout or "")
 
 
 def _safe_stem(text: str, limit: int = 120) -> str:
@@ -1041,6 +1065,15 @@ async def record_tab(request: Request) -> dict:
                 detail=tail[-1] if tail else "ffmpeg could not convert that recording.",
             )
         if mode == "video":
+            if not _has_video_stream(converted):
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        "That take came through without a picture — Chrome only sent the tab's "
+                        "sound. A DRM-protected player cannot be captured; otherwise try sharing "
+                        "the whole screen instead of the tab."
+                    ),
+                )
             _write_tags(converted, {"title": title, "artist": artist})
         else:
             _tag_recording(converted, title, artist, None)
