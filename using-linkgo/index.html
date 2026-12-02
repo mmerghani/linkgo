@@ -2905,9 +2905,11 @@ clean-up.</p>
 <h2 id="playlists-and-what-plays-next">Playlists and what plays next<a class="headerlink" href="#playlists-and-what-plays-next" title="Permanent link">¤</a></h2>
 <p>Two ways to line up what you hear next, neither of which touches the files themselves.</p>
 <p><strong>Play next.</strong> The arrow button on a row parks that track after the one playing, and the list button
-in the player bar shows what is lined up, with <strong>Play now</strong> and <strong>Remove</strong> on each entry. The queue
-survives a reload, is consumed one track at a time as each song ends, and an empty queue leaves normal
-playback (and shuffle/repeat) alone.</p>
+in the player bar shows what is lined up. Each queued track is a row like the library's — thumbnail,
+title, artist, length — and clicking it plays it right away; a trash icon fades in on hover to drop it
+from the queue, and <strong>Clear queue</strong> empties the lot. The queue survives a reload, is consumed one
+track at a time as each song ends, and an empty queue leaves normal playback (and shuffle/repeat)
+alone.</p>
 <p><strong>Playlists.</strong> The <strong>Playlists</strong> button in the header keeps named lists in
 <code>~/Library/Application Support/Linkgo/playlists.json</code>. Each playlist shows the cover art of its first
 track, its name and how many tracks (and minutes) it holds; click it to unfold the tracks, which are
