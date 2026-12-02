@@ -51,6 +51,8 @@ video that carries no artwork shows a frame from the clip instead of a grey plac
   artist, or length — the sort applies to the filtered list and is remembered.
 - Quick filter chips pull up just the files that still need fixing: unknown artist, videos only, or
   no cover of their own, each with its count. They combine with each other and with the filter box.
+- Tick the box on several rows and act once: add them all to a playlist, or move them all to the
+  Trash behind a single confirmation.
 - The bar has shuffle, previous/next, play/pause, repeat (off / all / one), a seek slider and a live
   level meter. <kbd>Space</kbd> toggles playback and <kbd>←</kbd> / <kbd>→</kbd> jump five seconds.
 - Each row's tags — title, artist, album, year, track and cover art — can be edited in place, and the

@@ -803,6 +803,53 @@ textarea#links:focus {
 
 .chip-count { font-variant-numeric: tabular-nums; opacity: 0.75; }
 
+.selection {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+  padding: 8px 10px 8px 16px;
+  background: var(--card);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-pill);
+}
+
+.selection-count { font-size: 13px; font-weight: 600; }
+
+.selection-action {
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 7px 14px;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--r-pill);
+  cursor: pointer;
+  transition: background 160ms ease;
+}
+
+.selection-action:hover { background: rgba(255, 255, 255, 0.08); }
+
+.selection-action.selection-danger { color: #ff9a9a; border-color: rgba(255, 90, 90, 0.35); }
+
+.selection-action.selection-danger:hover { background: rgba(255, 90, 90, 0.14); }
+
+.selection-clear {
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  padding: 7px 8px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.selection-clear:hover { color: var(--text); }
+
 .library-count {
   font-size: 0.8rem;
   font-weight: 500;
@@ -870,7 +917,7 @@ textarea#links:focus {
   content-visibility: auto;
   contain-intrinsic-size: 84px; /* art height + padding: rows keep their size while skipped */
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr) minmax(0, 0.72fr) 62px auto;
+  grid-template-columns: auto 64px minmax(0, 1fr) minmax(0, 0.72fr) 62px auto;
   align-items: center;
   gap: 14px;
   padding: 9px 12px;
@@ -880,6 +927,26 @@ textarea#links:focus {
 .row:hover { background: rgba(255, 255, 255, 0.06); }
 
 .row.is-playing { background: rgba(30, 215, 96, 0.1); }
+
+.row.is-selected { background: rgba(30, 215, 96, 0.08); }
+
+.row.is-selected:hover { background: rgba(30, 215, 96, 0.13); }
+
+/* always visible: ticking several rows is the point, so it cannot hide on hover */
+.row-check {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  cursor: pointer;
+}
+
+.row-check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--green);
+  cursor: pointer;
+}
 
 .row.is-playing .row-title { color: var(--green); }
 
@@ -1030,7 +1097,7 @@ textarea#links:focus {
 .row.is-editing:hover { background: rgba(255, 255, 255, 0.07); }
 
 .edit-form {
-  grid-column: 2 / -1;
+  grid-column: 3 / -1;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: end;
@@ -1476,7 +1543,7 @@ input[type="range"] {
   .ghost { white-space: nowrap; }
   main { padding: 20px 16px 150px; border-radius: var(--r-sm); margin: 0 8px; }
   .row {
-    grid-template-columns: 56px minmax(0, 1fr) auto;
+    grid-template-columns: auto 56px minmax(0, 1fr) auto;
     gap: 12px;
     padding: 9px 8px;
     contain-intrinsic-size: 74px;

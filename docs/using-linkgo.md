@@ -50,6 +50,10 @@ too, and anything Linkgo downloads appears without a refresh.
 - Each row has a folder button that reveals the file in Finder, and a trash button that moves the file
   to the macOS Trash after a confirmation. Nothing is deleted outright; empty the Trash when you mean it,
   and if the file was playing the player stops first.
+- To act on several files at once, tick the box at the start of their rows. A bar appears above the
+  list with **Add to playlist**, **Move to Trash** and **Clear**: one playlist or one confirmation for
+  the whole lot. The selection survives sorting and filtering, and files that leave the library drop
+  out of it on their own.
 
 ![The Linkgo library: rows with cover art, titles, artists and durations, the filter box, and the player bar playing Ya Njoom](images/linkgo-library.png)
 

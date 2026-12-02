@@ -184,6 +184,12 @@
       <button class="chip" type="button" data-chip="video" aria-pressed="false">Videos only<span class="chip-count" data-chip-count="video">0</span></button>
       <button class="chip" type="button" data-chip="nocover" aria-pressed="false">No cover<span class="chip-count" data-chip-count="nocover">0</span></button>
     </div>
+    <div class="selection" id="selection" hidden>
+      <span class="selection-count" id="selection-count">0 selected</span>
+      <button class="selection-action" id="selection-add" type="button">Add to playlist</button>
+      <button class="selection-action selection-danger" id="selection-trash" type="button">Move to Trash</button>
+      <button class="selection-clear" id="selection-clear" type="button">Clear</button>
+    </div>
     <ol class="tracks" id="tracks"></ol>
     <p class="empty" id="empty" hidden></p>
   </section>

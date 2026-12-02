@@ -9,6 +9,7 @@ const state = {
   filter: "",
   sort: "added", // added | title | title-desc | artist | longest | shortest
   chips: { unknown: false, video: false, nocover: false },
+  selected: new Set(),
   editing: null,
   shuffle: false,
   repeat: "off", // off | all | one
@@ -30,6 +31,11 @@ const emptyNote = $("empty");
 const filterInput = $("filter");
 const sortInput = $("sort");
 const undoButton = $("undo-edit");
+const selectionBar = $("selection");
+const selectionCount = $("selection-count");
+const selectionAddButton = $("selection-add");
+const selectionTrashButton = $("selection-trash");
+const selectionClearButton = $("selection-clear");
 const SORT_KEY = "linkgo.sort";
 const SORT_ORDERS = ["added", "title", "title-desc", "artist", "longest", "shortest"];
 try {
@@ -251,6 +257,7 @@ async function pollJobs() {
 function rowMarkup(item) {
   const playing = state.playing && state.playing.path === item.path;
   const editing = Boolean(state.editing && state.editing.path === item.path);
+  const picked = state.selected.has(item.path);
   const cover = item.cover
     ? `<img src="/api/cover?path=${encodeURIComponent(item.path)}" alt="" loading="lazy" decoding="async" width="64" height="64">`
     : `<span class="art-fallback" aria-hidden="true">${escapeHtml(formatLabel(item))}</span>`;
@@ -298,7 +305,10 @@ function rowMarkup(item) {
     : "";
 
   return `
-    <li class="row${playing ? " is-playing" : ""}${editing ? " is-editing" : ""}" data-path="${encodeURIComponent(item.path)}">
+    <li class="row${playing ? " is-playing" : ""}${editing ? " is-editing" : ""}${picked ? " is-selected" : ""}" data-path="${encodeURIComponent(item.path)}">
+      <label class="row-check">
+        <input type="checkbox"${picked ? " checked" : ""} aria-label="Select ${escapeHtml(item.title)}">
+      </label>
       <div class="art">${cover}</div>
       <div>
         <p class="row-title">${escapeHtml(item.title)}</p>
@@ -378,6 +388,32 @@ function visibleItems() {
       .includes(term);
   });
   return sortItems(matches);
+}
+
+function paintSelectionBar() {
+  const count = state.selected.size;
+  selectionBar.hidden = count === 0;
+  selectionCount.textContent = `${count} selected`;
+}
+
+function clearSelection() {
+  state.selected.clear();
+  paintSelectionBar();
+  renderLibrary();
+}
+
+/* the row that was sounding goes quiet when it leaves the library */
+function stopPlaybackIfPlaying(paths) {
+  if (!state.playing || !paths.has(state.playing.path)) return;
+  audioEl.pause();
+  videoEl.pause();
+  audioEl.removeAttribute("src");
+  videoEl.removeAttribute("src");
+  videoSurface.hidden = true;
+  state.playing = null;
+  nowTitle.textContent = "Nothing playing";
+  nowMeta.textContent = "Pick something from the library";
+  paintRowPlayState();
 }
 
 function paintChips() {
@@ -536,6 +572,16 @@ async function loadLibrary() {
     state.items = data.items;
     $("file-count").textContent = `${data.items.length} ${data.items.length === 1 ? "file" : "files"}`;
     paintChips();
+    // a selected file that left the library must not stay selected
+    const present = new Set(data.items.map((item) => item.path));
+    let dropped = false;
+    state.selected.forEach((path) => {
+      if (!present.has(path)) {
+        state.selected.delete(path);
+        dropped = true;
+      }
+    });
+    if (dropped) paintSelectionBar();
     // never rebuild the list under an open rename panel: it would eat the typing
     if (changed && !state.editing) renderLibrary();
   } catch (err) {
@@ -1031,7 +1077,7 @@ function playPlaylist(row, startPath = null) {
 /* the small anchored menu behind each row's + button — it never covers the
    library with a panel, it just drops under the row you clicked */
 
-let menuTarget = null;
+let menuTargets = [];
 
 function renderPlaylistMenu() {
   playlistMenuList.innerHTML = state.playlists.length
@@ -1049,14 +1095,17 @@ function renderPlaylistMenu() {
 
 function closePlaylistMenu() {
   playlistMenu.hidden = true;
-  menuTarget = null;
+  menuTargets = [];
 }
 
-async function openPlaylistMenu(item, anchor) {
+async function openPlaylistMenu(items, anchor) {
+  const targets = Array.isArray(items) ? items : [items];
+  if (!targets.length) return;
   closePanels();
   closePlaylistMenu();
-  menuTarget = item;
-  playlistMenuTitle.textContent = `Add “${item.title}” to`;
+  menuTargets = targets;
+  playlistMenuTitle.textContent =
+    targets.length === 1 ? `Add “${targets[0].title}” to` : `Add ${targets.length} files to`;
   playlistMenu.hidden = false;
   playlistMenu.style.left = "-9999px";
   playlistMenu.style.top = "0px";
@@ -1143,20 +1192,23 @@ playlistsList.addEventListener("click", async (event) => {
 
 playlistMenuList.addEventListener("click", async (event) => {
   const button = event.target.closest(".pl-menu-item");
-  if (!button || !menuTarget) return;
+  const targets = menuTargets;
+  if (!button || !targets.length) return;
   try {
     const response = await fetch(`/api/playlists/${button.dataset.id}/add`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ paths: [menuTarget.path] }),
+      body: JSON.stringify({ paths: targets.map((item) => item.path) }),
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.detail || "Could not add that track.");
     rememberPlaylist(data.playlist);
     const added = data.playlist.name;
+    const many = targets.length > 1;
     closePlaylistMenu();
     if (!playlistsSection.hidden) renderPlaylistsList();
-    flash(`Added to “${added}”.`, false);
+    if (many) clearSelection();
+    flash(many ? `Added ${targets.length} files to “${added}”.` : `Added to “${added}”.`, false);
   } catch (err) {
     flash(err.message || "Could not reach the local server.");
   }
@@ -1169,20 +1221,26 @@ playlistMenuForm.addEventListener("submit", async (event) => {
     playlistMenuName.focus();
     return;
   }
-  if (!menuTarget) return;
+  const targets = menuTargets;
+  if (!targets.length) return;
   try {
     const response = await fetch("/api/playlists", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, paths: [menuTarget.path] }),
+      body: JSON.stringify({ name, paths: targets.map((item) => item.path) }),
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.detail || "Could not create that playlist.");
     state.playlists = [...state.playlists, data.playlist];
     const created = data.playlist.name;
+    const many = targets.length > 1;
     closePlaylistMenu();
     if (!playlistsSection.hidden) renderPlaylistsList();
-    flash(`Created “${created}” with that track.`, false);
+    if (many) clearSelection();
+    flash(
+      many ? `Created “${created}” with ${targets.length} files.` : `Created “${created}” with that track.`,
+      false
+    );
   } catch (err) {
     flash(err.message || "Could not reach the local server.");
   }
@@ -1190,7 +1248,12 @@ playlistMenuForm.addEventListener("submit", async (event) => {
 
 document.addEventListener("click", (event) => {
   if (playlistMenu.hidden) return;
-  if (event.target.closest("#playlist-menu") || event.target.closest(".row-add")) return;
+  if (
+    event.target.closest("#playlist-menu") ||
+    event.target.closest(".row-add") ||
+    event.target.closest("#selection-add")
+  )
+    return;
   closePlaylistMenu();
 });
 
@@ -1695,6 +1758,15 @@ trackList.addEventListener("click", async (event) => {
   const item = state.items.find((entry) => entry.path === path);
   if (!item) return;
 
+  if (event.target.closest(".row-check")) {
+    if (!event.target.matches("input")) return; // the label forwards a second click to its box
+    if (event.target.checked) state.selected.add(path);
+    else state.selected.delete(path);
+    row.classList.toggle("is-selected", event.target.checked);
+    paintSelectionBar();
+    return;
+  }
+
   if (event.target.closest(".edit-cancel")) {
     state.editing = null;
     renderLibrary();
@@ -1728,17 +1800,7 @@ trackList.addEventListener("click", async (event) => {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.detail || "Could not move that file to the Trash.");
-      if (state.playing && state.playing.path === path) {
-        audioEl.pause();
-        videoEl.pause();
-        audioEl.removeAttribute("src");
-        videoEl.removeAttribute("src");
-        videoSurface.hidden = true;
-        state.playing = null;
-        nowTitle.textContent = "Nothing playing";
-        nowMeta.textContent = "Pick something from the library";
-        paintRowPlayState();
-      }
+      stopPlaybackIfPlaying(new Set([path]));
       flash(`Moved “${item.title}” to the Trash.`, false);
       await loadLibrary();
     } catch (err) {
@@ -1807,6 +1869,47 @@ if (sortInput) sortInput.addEventListener("change", () => {
   }
   state.editing = null;
   renderLibrary();
+});
+
+selectionClearButton.addEventListener("click", clearSelection);
+
+selectionAddButton.addEventListener("click", () => {
+  const items = Array.from(state.selected)
+    .map((path) => state.items.find((item) => item.path === path))
+    .filter(Boolean);
+  if (!items.length) return;
+  openPlaylistMenu(items, selectionAddButton);
+});
+
+selectionTrashButton.addEventListener("click", async () => {
+  const paths = Array.from(state.selected);
+  const count = paths.length;
+  if (!count) return;
+  const first = state.items.find((item) => item.path === paths[0]);
+  const ask =
+    count === 1
+      ? `Move “${first ? first.title : paths[0]}” to the Trash?`
+      : `Move ${count} files to the Trash?`;
+  if (!window.confirm(ask)) return;
+  selectionTrashButton.disabled = true;
+  try {
+    const response = await fetch("/api/trash", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ paths }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || "Could not move those files to the Trash.");
+    stopPlaybackIfPlaying(new Set(paths));
+    state.selected.clear();
+    paintSelectionBar();
+    flash(`Moved ${count === 1 ? "1 file" : `${count} files`} to the Trash.`, false);
+    await loadLibrary();
+  } catch (err) {
+    flash(err.message || "Could not move those files to the Trash.");
+  } finally {
+    selectionTrashButton.disabled = false;
+  }
 });
 
 /* ------------------------------------------------------------ tag undo */
