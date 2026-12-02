@@ -544,6 +544,12 @@ def build_command(job: Job) -> List[str]:
     return command + ["-f", "bv*+ba/b", "--merge-output-format", "mp4"]
 
 
+def _safe_stem(text: str, limit: int = 120) -> str:
+    """Turn a title into a file name that cannot escape the music folder."""
+    stem = BAD_NAME_RE.sub("", text or "").strip(" .")
+    return (stem or "Recording")[:limit].strip(" .") or "Recording"
+
+
 def _tag_recording(path: Path, title: str, artist: str, cover: Optional[bytes]) -> Optional[str]:
     if ID3 is None or TIT2 is None:
         return None
