@@ -100,11 +100,11 @@
       <h2 id="playlists-heading">Playlists</h2>
       <button class="import-close" id="playlists-close" type="button" aria-label="Close playlists">×</button>
     </div>
-    <p class="imports-note" id="playlists-note">Saved lists that play in order.</p>
-    <ul class="imports-list" id="playlists-list"></ul>
-    <form class="imports-actions playlist-form" id="playlist-form">
+    <p class="imports-note" id="playlists-note">Saved lists that play in order. Click a playlist to see its tracks.</p>
+    <ul class="pl-list" id="playlists-list"></ul>
+    <form class="pl-new" id="playlist-form">
       <input id="playlist-name" type="text" maxlength="80" autocomplete="off" placeholder="New playlist name" aria-label="New playlist name">
-      <button class="primary" id="playlist-create" type="submit">Create</button>
+      <button class="pl-new-save" id="playlist-create" type="submit">Create playlist</button>
     </form>
   </section>
 
@@ -239,6 +239,15 @@
   <p class="lyrics-status" id="lyrics-status" role="status" aria-live="polite"></p>
   <ol class="lyrics-lines" id="lyrics-lines"></ol>
 </section>
+
+<div class="pl-menu" id="playlist-menu" hidden role="dialog" aria-label="Add to a playlist">
+  <p class="pl-menu-title" id="playlist-menu-title">Add to playlist</p>
+  <div class="pl-menu-list" id="playlist-menu-list"></div>
+  <form class="pl-menu-new" id="playlist-menu-form">
+    <input id="playlist-menu-name" type="text" maxlength="80" autocomplete="off" placeholder="New playlist" aria-label="New playlist name">
+    <button type="submit">Add</button>
+  </form>
+</div>
 
 <audio id="audio" preload="metadata"></audio>
 <script src="/static/app.js?v=__UI_VERSION__"></script>

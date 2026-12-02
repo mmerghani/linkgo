@@ -70,11 +70,20 @@ survives a reload, is consumed one track at a time as each song ends, and an emp
 playback (and shuffle/repeat) alone.
 
 **Playlists.** The **Playlists** button in the header keeps named lists in
-`~/Library/Application Support/Linkgo/playlists.json`. Add a track with the **+** button on its row,
-which opens the playlist picker; name a new list right there and the track goes into it. Click a list
-name to see its tracks, play one, or remove it; **Delete** removes the list and leaves every file in
-the library. Starting a playlist makes that list the play order, so next, previous and repeat walk the
-playlist rather than the whole library — click any library row to go back to the library order.
+`~/Library/Application Support/Linkgo/playlists.json`. Each playlist shows the cover art of its first
+track, its name and how many tracks (and minutes) it holds; click it to unfold the tracks, which are
+laid out like library rows — art, title, artist, length — and click any of them to play the list from
+that point.
+
+The actions sit quietly on the row: a play and a trash button appear over a playlist when you hover
+it (or tab to it), the same for removing a single track. **Delete** removes the list itself and leaves
+every file in the library.
+
+The **+** button on a library row drops a small menu right under the row — it does not cover the
+library — listing your playlists with how many tracks each holds. Pick one to add the track, or type a
+name in the menu's field to create a list with that track already in it. Starting a playlist makes that
+list the play order, so next, previous and repeat walk the playlist rather than the whole library —
+click any library row to go back to the library order.
 
 Playlists store file paths, not copies. Renaming or deleting a file therefore leaves an entry pointing
 at the old path; it is skipped when the playlist plays, and shows as "not in the library" in the list.
