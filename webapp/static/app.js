@@ -763,14 +763,21 @@ function renderPlayNext() {
     .map((path, index) => {
       const item = itemByPath(path);
       const title = item ? item.title : path.split("/").pop();
-      const meta = item ? item.artist || "" : "not in the library";
+      const artist = item ? item.artist || "Unknown artist" : "Not in the library";
+      const time = item && Number.isFinite(item.duration) ? clockText(item.duration) : "";
       return `
-      <li class="playnext-row">
-        <span class="playnext-index" aria-hidden="true">${index + 1}</span>
-        <span class="import-name">${escapeHtml(title)}</span>
-        <span class="import-meta">${escapeHtml(meta)}</span>
-        <button class="ghost playnext-play" type="button" data-index="${index}">Play now</button>
-        <button class="ghost playnext-remove" type="button" data-index="${index}" aria-label="Remove ${escapeHtml(title)} from the queue">Remove</button>
+      <li class="pl-track">
+        <button class="pl-track-open playnext-play" type="button" data-index="${index}" aria-label="Play ${escapeHtml(title)} now">
+          <span class="pl-art pl-art-sm">${playlistCover([path])}</span>
+          <span class="pl-track-lines">
+            <span class="pl-track-title">${escapeHtml(title)}</span>
+            <span class="pl-track-meta">${escapeHtml(artist)}</span>
+          </span>
+          <span class="pl-track-time">${time}</span>
+        </button>
+        <button class="pl-icon pl-remove playnext-remove" type="button" data-index="${index}" aria-label="Remove ${escapeHtml(title)} from the queue" title="Remove from the queue">
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="${TRASH_ICON}" fill="currentColor"/></svg>
+        </button>
       </li>`;
     })
     .join("");

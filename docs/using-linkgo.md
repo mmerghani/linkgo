@@ -65,9 +65,11 @@ clean-up.
 Two ways to line up what you hear next, neither of which touches the files themselves.
 
 **Play next.** The arrow button on a row parks that track after the one playing, and the list button
-in the player bar shows what is lined up, with **Play now** and **Remove** on each entry. The queue
-survives a reload, is consumed one track at a time as each song ends, and an empty queue leaves normal
-playback (and shuffle/repeat) alone.
+in the player bar shows what is lined up. Each queued track is a row like the library's — thumbnail,
+title, artist, length — and clicking it plays it right away; a trash icon fades in on hover to drop it
+from the queue, and **Clear queue** empties the lot. The queue survives a reload, is consumed one
+track at a time as each song ends, and an empty queue leaves normal playback (and shuffle/repeat)
+alone.
 
 **Playlists.** The **Playlists** button in the header keeps named lists in
 `~/Library/Application Support/Linkgo/playlists.json`. Each playlist shows the cover art of its first
