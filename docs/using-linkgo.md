@@ -34,6 +34,9 @@ too, and anything Linkgo downloads appears without a refresh.
 
 - The **filter** box searches titles, artists, albums and file names as you type.
 - Click a row to play it; videos open in a floating player instead of the audio bar.
+- A video with no artwork of its own shows a frame from the clip as its cover (taken about a tenth
+  of the way in, so title cards and fades are skipped). Those frames are cached in
+  `~/Library/Application Support/Linkgo/covers` and never change the file.
 - The bar at the bottom has shuffle, previous/next, play/pause, repeat (off / all / one) and a seek
   slider. <kbd>Space</kbd> toggles playback and <kbd>←</kbd> / <kbd>→</kbd> jump five seconds,
   as long as you are not typing in a field.

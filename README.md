@@ -43,7 +43,8 @@ captured digitally, so headphones and speaker volume make no difference.
 ## Library and player
 
 Linkgo is also the player for what it downloads. Everything in `~/Music` is the library, newest
-first, with cover art, artist, album and duration; a file added by hand shows up the same way.
+first, with cover art, artist, album and duration; a file added by hand shows up the same way, and a
+video that carries no artwork shows a frame from the clip instead of a grey placeholder.
 
 - Click a row to play it; videos open in a floating player instead of the bottom bar.
 - Filter by title, artist or album as you type.

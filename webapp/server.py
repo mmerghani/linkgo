@@ -61,7 +61,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "38"
+UI_VERSION = "39"
 
 
 # --------------------------------------------------------------------------- #
@@ -72,6 +72,8 @@ _cache: Dict[str, dict] = {}
 _cache_lock = threading.Lock()
 _scan_lock = threading.Lock()
 SETTINGS_PATH = Path.home() / "Library" / "Application Support" / "Linkgo" / "settings.json"
+COVER_CACHE = Path.home() / "Library" / "Application Support" / "Linkgo" / "covers"
+COVER_LOCK = threading.Lock()
 
 # The state before the most recent tag edit, so one click can put it back.
 UNDO_LOCK = threading.Lock()
@@ -124,6 +126,9 @@ def _read_tags(path: Path) -> dict:
     info["year"] = _year_tag(media)
     info["track"] = _track_tag(media)
     info["cover"] = _has_cover(media)
+    # A video always has a picture to show: fall back to a frame from the clip.
+    if not info["cover"] and path.suffix.lower() in VIDEO_EXT:
+        info["cover"] = True
     return info
 
 
@@ -318,6 +323,84 @@ def _clean_file_name(raw: str, current: Path) -> str:
     if len(name) > 180:
         raise HTTPException(status_code=400, detail="That file name is too long.")
     return name
+
+
+def _frame_cover(path: Path) -> Optional[bytes]:
+    """A JPEG taken from the video itself, for clips with no artwork."""
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    key = hashlib.sha1(
+        f"{path}|{stat.st_mtime_ns}|{stat.st_size}".encode("utf-8", "replace")
+    ).hexdigest()
+    cached = COVER_CACHE / f"{key}-v2.jpg"
+    try:
+        if cached.exists() and cached.stat().st_size:
+            return cached.read_bytes()
+    except OSError:
+        pass
+    ffmpeg = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
+    try:
+        COVER_CACHE.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return None
+    with COVER_LOCK:
+        try:
+            if cached.exists() and cached.stat().st_size:
+                return cached.read_bytes()
+        except OSError:
+            pass
+        # Ten percent in skips title cards and fades; short clips seek less.
+        seek = "2"
+        try:
+            probe = subprocess.run(
+                [str(Path(ffmpeg).with_name("ffprobe")), "-v", "error",
+                 "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+                capture_output=True, text=True, timeout=10,
+            )
+            length = float(probe.stdout.strip())
+            if length > 20:
+                seek = f"{min(10.0, length * 0.1):.1f}"
+        except Exception:
+            pass
+        best: Optional[bytes] = None
+        for at in (seek, "2", "0"):
+            try:
+                subprocess.run(
+                    [
+                        ffmpeg, "-y", "-v", "error", "-ss", at, "-i", str(path),
+                        "-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "3", str(cached),
+                    ],
+                    capture_output=True,
+                    timeout=25,
+                )
+            except Exception:
+                continue
+            try:
+                if cached.exists() and cached.stat().st_size:
+                    best = cached.read_bytes()
+                    if len(best) >= 3000:  # a nearly black frame is not a cover
+                        return best
+            except OSError:
+                pass
+        if best is not None:
+            # Let ffmpeg pick the most representative frame instead of a fade.
+            try:
+                subprocess.run(
+                    [
+                        ffmpeg, "-y", "-v", "error", "-i", str(path),
+                        "-vf", "thumbnail=100,scale=480:-2", "-frames:v", "1", "-q:v", "3", str(cached),
+                    ],
+                    capture_output=True,
+                    timeout=30,
+                )
+                if cached.exists() and cached.stat().st_size > len(best):
+                    best = cached.read_bytes()
+            except Exception:
+                pass
+            return best
+    return None
 
 
 def _cover_bytes(path: Path) -> Optional[tuple]:
@@ -1620,6 +1703,14 @@ def stream(path: str, request: Request):
 def cover(path: str) -> Response:
     target = safe_path(path)
     found = _cover_bytes(target)
+    if not found and target.suffix.lower() in VIDEO_EXT:
+        frame = _frame_cover(target)
+        if frame:
+            return Response(
+                content=frame,
+                media_type="image/jpeg",
+                headers={"Cache-Control": "private, max-age=600"},
+            )
     if not found:
         raise HTTPException(status_code=404, detail="No cover art in that file.")
     data, media_type = found
