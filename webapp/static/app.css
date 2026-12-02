@@ -946,7 +946,8 @@ textarea#links:focus {
 
 .row-rename,
 .row-next,
-.row-add {
+.row-add,
+.row-trash {
   width: 36px;
   height: 36px;
   display: grid;
@@ -961,6 +962,8 @@ textarea#links:focus {
 .row-rename:hover,
 .row-next:hover,
 .row-add:hover { color: var(--text); background: rgba(255, 255, 255, 0.1); }
+
+.row-trash:hover { color: #ff9a9a; background: rgba(255, 90, 90, 0.14); }
 
 .row.is-editing,
 .row.is-editing:hover { background: rgba(255, 255, 255, 0.07); }

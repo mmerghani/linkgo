@@ -40,7 +40,9 @@ too, and anything Linkgo downloads appears without a refresh.
 - The bar at the bottom has shuffle, previous/next, play/pause, repeat (off / all / one) and a seek
   slider. <kbd>Space</kbd> toggles playback and <kbd>←</kbd> / <kbd>→</kbd> jump five seconds,
   as long as you are not typing in a field.
-- Each row has a folder button that reveals the file in Finder.
+- Each row has a folder button that reveals the file in Finder, and a trash button that moves the file
+  to the macOS Trash after a confirmation. Nothing is deleted outright; empty the Trash when you mean it,
+  and if the file was playing the player stops first.
 
 ![The Linkgo library: rows with cover art, titles, artists and durations, the filter box, and the player bar playing Ya Njoom](images/linkgo-library.png)
 

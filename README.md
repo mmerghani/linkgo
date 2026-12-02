@@ -51,7 +51,8 @@ video that carries no artwork shows a frame from the clip instead of a grey plac
 - The bar has shuffle, previous/next, play/pause, repeat (off / all / one), a seek slider and a live
   level meter. <kbd>Space</kbd> toggles playback and <kbd>←</kbd> / <kbd>→</kbd> jump five seconds.
 - Each row's tags — title, artist, album, year, track and cover art — can be edited in place, and the
-  last edit can be undone with one click. Every row can also be revealed in Finder.
+  last edit can be undone with one click. Every row can also be revealed in Finder or moved to the
+  macOS Trash with its trash button, which stops playback first if that file is the one playing.
 - Lyrics: the lines button in the player fetches time-synced lyrics from LRCLIB and scrolls them above
   the player, with a local cache so they still show offline. Entries that carry word-level timings
   light up word by word; the rest highlight a line at a time. A half-second nudge lines lyrics up with

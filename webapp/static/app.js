@@ -304,6 +304,11 @@ function rowMarkup(item) {
             <path d="M12 5v14M5 12h14"/>
           </svg>
         </button>
+        <button class="row-trash" type="button" aria-label="Move ${escapeHtml(item.title)} to the Trash" title="Move to Trash">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>
+          </svg>
+        </button>
         <button class="row-play" type="button" data-title="${escapeHtml(item.title)}" aria-label="Play ${escapeHtml(item.title)}">
           <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
             <path d="${PLAY_ICON}" fill="currentColor"/>
@@ -1640,6 +1645,35 @@ trackList.addEventListener("click", async (event) => {
 
   if (event.target.closest(".row-add")) {
     openPlaylistMenu(item, event.target.closest(".row-add"));
+    return;
+  }
+
+  if (event.target.closest(".row-trash")) {
+    if (!window.confirm(`Move “${item.title}” to the Trash?`)) return;
+    try {
+      const response = await fetch("/api/trash", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ paths: [path] }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || "Could not move that file to the Trash.");
+      if (state.playing && state.playing.path === path) {
+        audioEl.pause();
+        videoEl.pause();
+        audioEl.removeAttribute("src");
+        videoEl.removeAttribute("src");
+        videoSurface.hidden = true;
+        state.playing = null;
+        nowTitle.textContent = "Nothing playing";
+        nowMeta.textContent = "Pick something from the library";
+        paintRowPlayState();
+      }
+      flash(`Moved “${item.title}” to the Trash.`, false);
+      await loadLibrary();
+    } catch (err) {
+      flash(err.message || "Could not move that file to the Trash.");
+    }
     return;
   }
 
