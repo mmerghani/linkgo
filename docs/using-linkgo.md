@@ -67,8 +67,11 @@ free, keyless lyrics database, and opens a panel above the player. Time-synced l
 highlight the line being sung; when only plain lyrics exist they are listed as text.
 
 The match uses the artist and title tags plus the file's duration, so a track without an artist tag
-finds nothing. Lookups are cached in `~/Library/Application Support/Linkgo/lyrics`, which means a track
-that has been looked up once shows its lyrics again even with no connection.
+finds nothing. Downloads often carry the whole video title in the tag, so a leading `Artist - ` and
+markers like `(Official Video)`, `[Audio]` or `(Lyrics)` are stripped before the lookup; if the title
+tag repeats the artist, edit either one and press **Re-check**. Lookups are cached in
+`~/Library/Application Support/Linkgo/lyrics`, which means a track that has been looked up once shows
+its lyrics again even with no connection.
 
 A "not found" answer is cached too. If the lyrics were published after Linkgo's first lookup, press
 **Re-check** in the lyrics panel — or click the lines button on a track that has no lyrics — to ask

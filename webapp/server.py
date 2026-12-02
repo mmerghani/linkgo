@@ -1177,28 +1177,91 @@ def _lrclib(path: str):
         return json.loads(response.read())
 
 
-def _lrclib_lookup(artist: str, title: str, duration: float):
-    """Ask LRCLIB for this exact track, falling back to a search by duration."""
-    query = urllib.parse.urlencode(
-        {"artist_name": artist, "track_name": title, "duration": int(round(duration or 0))}
-    )
-    try:
-        record = _lrclib(f"/get?{query}")
-        if isinstance(record, dict):
-            return record
-    except urllib.error.HTTPError as exc:
-        if exc.code != 404:
-            raise
+TITLE_NOISE_RE = re.compile(
+    r"\s*[\(\[][^\)\]]*\b(?:official|video|audio|lyric|lyrics|hd|hq|remaster(?:ed)?|"
+    r"visuali[sz]er|live|mv|m\/v)\b[^\)\]]*[\)\]]",
+    re.I,
+)
+ARTIST_PREFIX_RE = re.compile(r"^\s*(?P<who>.+?)\s+[-–—]\s+(?P<what>.+)$")
 
-    search = urllib.parse.urlencode({"artist_name": artist, "track_name": title})
-    found = _lrclib(f"/search?{search}")
-    candidates = [row for row in found if isinstance(row, dict)] if isinstance(found, list) else []
-    if not candidates:
+
+def _tidy(text: str) -> str:
+    """Lowercase words only, so "Joe - I Wanna Know" and "i wanna know" compare."""
+    return re.sub(r"[^0-9a-z]+", " ", (text or "").casefold()).strip()
+
+
+def _title_candidates(artist: str, title: str) -> List[str]:
+    """The title as tagged, minus an "Artist - " prefix and (Official Video) noise.
+
+    Downloads often carry the whole YouTube title in the tag, which LRCLIB does
+    not index that way: "Joe - I Wanna Know" has to be asked for as "I Wanna Know".
+    """
+    out: List[str] = []
+
+    def add(value: str) -> None:
+        value = (value or "").strip(" -–—")
+        if value and value not in out:
+            out.append(value)
+
+    add(title)
+    prefix = ARTIST_PREFIX_RE.match(title or "")
+    if prefix and artist and _tidy(prefix.group("who")) == _tidy(artist):
+        add(prefix.group("what"))
+    add(TITLE_NOISE_RE.sub("", title or ""))
+    if prefix:
+        add(TITLE_NOISE_RE.sub("", prefix.group("what")))
+    return out
+
+
+def _closest(rows, titles: List[str], duration: float):
+    """Best row from a search: right title first, then closest length."""
+    if not isinstance(rows, list):
         return None
-    best = min(candidates, key=lambda row: abs((row.get("duration") or 0) - (duration or 0)))
-    if duration and abs((best.get("duration") or 0) - duration) > 10:
-        return None
+    wanted = {_tidy(name) for name in titles}
+    best = None
+    best_key = None
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        delta = abs((row.get("duration") or 0) - (duration or 0))
+        if duration and delta > 15:
+            continue
+        key = (0 if _tidy(row.get("trackName") or "") in wanted else 1, delta)
+        if best_key is None or key < best_key:
+            best, best_key = row, key
     return best
+
+
+def _lrclib_lookup(artist: str, title: str, duration: float):
+    """Ask LRCLIB for this track: exact first, then searches with cleaned titles."""
+    titles = _title_candidates(artist, title)
+
+    for candidate in titles:
+        query = urllib.parse.urlencode(
+            {"artist_name": artist, "track_name": candidate, "duration": int(round(duration or 0))}
+        )
+        try:
+            record = _lrclib(f"/get?{query}")
+            if isinstance(record, dict):
+                return record
+        except urllib.error.HTTPError as exc:
+            if exc.code != 404:
+                raise
+
+    for candidate in titles:
+        search = urllib.parse.urlencode({"artist_name": artist, "track_name": candidate})
+        best = _closest(_lrclib(f"/search?{search}"), titles, duration)
+        if best:
+            return best
+
+    # Last resort: free text, for files whose artist tag is wrong or missing a
+    # credit, so the artist match above could never succeed.
+    for candidate in titles[:2]:
+        free = urllib.parse.urlencode({"q": f"{artist} {candidate}".strip()})
+        best = _closest(_lrclib(f"/search?{free}"), titles, duration)
+        if best:
+            return best
+    return None
 
 
 def _parse_lrc(text: str) -> List[dict]:
