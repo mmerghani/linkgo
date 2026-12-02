@@ -91,8 +91,9 @@ ACTUAL=$(shasum -a 256 "$TMP/Linkgo.zip" | awk '{print $1}')
 [ "$EXPECTED" = "$ACTUAL" ] || fail "checksum mismatch: expected $EXPECTED, got $ACTUAL"
 say "Checksum ok: $ACTUAL"
 
+mkdir -p "$APPS_DIR" 2>/dev/null || true
 TARGET="$APPS_DIR/Linkgo.app"
-if [ ! -w "$APPS_DIR" ]; then
+if [ ! -d "$APPS_DIR" ] || [ ! -w "$APPS_DIR" ]; then
   APPS_DIR="$HOME/Applications"
   TARGET="$APPS_DIR/Linkgo.app"
   mkdir -p "$APPS_DIR"
