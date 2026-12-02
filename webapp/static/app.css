@@ -767,6 +767,42 @@ textarea#links:focus {
   justify-content: flex-end;
 }
 
+.library-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: inherit;
+  font-size: 12.5px;
+  padding: 7px 14px;
+  color: var(--muted-strong);
+  background: transparent;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-pill);
+  cursor: pointer;
+  transition: background 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.chip:hover {
+  background: var(--field);
+  border-color: var(--hairline-strong);
+  color: var(--text);
+}
+
+.chip[aria-pressed="true"] {
+  color: #04170b;
+  background: var(--green);
+  border-color: var(--green);
+}
+
+.chip-count { font-variant-numeric: tabular-nums; opacity: 0.75; }
+
 .library-count {
   font-size: 0.8rem;
   font-weight: 500;

@@ -36,6 +36,10 @@ too, and anything Linkgo downloads appears without a refresh.
 - The **Sort** menu orders the list: recently added (the default), title A–Z or Z–A, artist, or
   longest/shortest first. It applies to whatever the filter is showing, and the last choice is
   remembered the next time you open Linkgo.
+- Three quick filters sit under the heading — **Unknown artist**, **Videos only** and **No cover** —
+  each showing how many files it would bring up. They stack with each other and with the filter box,
+  the current sort still applies, and clicking a chip again turns it off. They are the fastest way to
+  see just the files whose tags or artwork still need work.
 - Click a row to play it; videos open in a floating player instead of the audio bar.
 - A video with no artwork of its own shows a frame from the clip as its cover (taken about a tenth
   of the way in, so title cards and fades are skipped). Those frames are cached in

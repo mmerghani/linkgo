@@ -49,6 +49,8 @@ video that carries no artwork shows a frame from the clip instead of a grey plac
 - Click a row to play it; videos open in a floating player instead of the bottom bar.
 - Filter by title, artist or album as you type, and sort by when it arrived, title A–Z or Z–A,
   artist, or length — the sort applies to the filtered list and is remembered.
+- Quick filter chips pull up just the files that still need fixing: unknown artist, videos only, or
+  no cover of their own, each with its count. They combine with each other and with the filter box.
 - The bar has shuffle, previous/next, play/pause, repeat (off / all / one), a seek slider and a live
   level meter. <kbd>Space</kbd> toggles playback and <kbd>←</kbd> / <kbd>→</kbd> jump five seconds.
 - Each row's tags — title, artist, album, year, track and cover art — can be edited in place, and the

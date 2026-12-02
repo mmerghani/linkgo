@@ -8,6 +8,7 @@ const state = {
   playing: null,
   filter: "",
   sort: "added", // added | title | title-desc | artist | longest | shortest
+  chips: { unknown: false, video: false, nocover: false },
   editing: null,
   shuffle: false,
   repeat: "off", // off | all | one
@@ -38,6 +39,13 @@ try {
   /* storage can be off; the default order stands */
 }
 if (sortInput) sortInput.value = state.sort;
+const chipButtons = Array.from(document.querySelectorAll("[data-chip]"));
+const CHIP_TESTS = {
+  unknown: (item) => !item.artist || item.artist.trim().toLowerCase() === "unknown artist",
+  video: (item) => item.kind === "video",
+  // "art" is artwork of the file's own; a video's generated frame does not count
+  nocover: (item) => !item.art,
+};
 const UI_VERSION = (document.querySelector('meta[name="linkgo-ui"]') || {}).content || "";
 let versionReload = false;
 const lyricsSection = $("lyrics");
@@ -361,12 +369,25 @@ function sortItems(items) {
 
 function visibleItems() {
   const term = state.filter.trim().toLowerCase();
-  const matches = term
-    ? state.items.filter((item) =>
-        `${item.title} ${item.artist} ${item.album} ${item.name}`.toLowerCase().includes(term)
-      )
-    : state.items;
+  const activeChips = Object.keys(CHIP_TESTS).filter((name) => state.chips[name]);
+  const matches = state.items.filter((item) => {
+    if (activeChips.some((name) => !CHIP_TESTS[name](item))) return false;
+    if (!term) return true;
+    return `${item.title} ${item.artist} ${item.album} ${item.name}`
+      .toLowerCase()
+      .includes(term);
+  });
   return sortItems(matches);
+}
+
+function paintChips() {
+  chipButtons.forEach((button) => {
+    const name = button.dataset.chip;
+    const test = CHIP_TESTS[name];
+    const badge = button.querySelector("[data-chip-count]");
+    if (badge) badge.textContent = String(test ? state.items.filter(test).length : 0);
+    button.setAttribute("aria-pressed", state.chips[name] ? "true" : "false");
+  });
 }
 
 function renderLibrary() {
@@ -379,8 +400,14 @@ function renderLibrary() {
     emptyNote.textContent =
       "Nothing in the crate yet. Paste a link above — Spotify, YouTube, TikTok, Instagram and the rest all work.";
   } else if (!items.length) {
+    const term = state.filter.trim();
+    const chipsOn = Object.keys(CHIP_TESTS).some((name) => state.chips[name]);
     emptyNote.hidden = false;
-    emptyNote.textContent = `No files match “${state.filter.trim()}”.`;
+    if (term) {
+      emptyNote.textContent = `No files match “${term}”${chipsOn ? " with those quick filters on" : ""}.`;
+    } else {
+      emptyNote.textContent = "No files match those quick filters.";
+    }
   } else {
     emptyNote.hidden = true;
   }
@@ -508,6 +535,7 @@ async function loadLibrary() {
     const changed = JSON.stringify(data.items) !== JSON.stringify(state.items);
     state.items = data.items;
     $("file-count").textContent = `${data.items.length} ${data.items.length === 1 ? "file" : "files"}`;
+    paintChips();
     // never rebuild the list under an open rename panel: it would eat the typing
     if (changed && !state.editing) renderLibrary();
   } catch (err) {
@@ -1757,6 +1785,17 @@ filterInput.addEventListener("input", () => {
   state.filter = filterInput.value;
   state.editing = null;
   renderLibrary();
+});
+
+chipButtons.forEach((button) => {
+  button.addEventListener("click", () => {
+    const name = button.dataset.chip;
+    if (!(name in CHIP_TESTS)) return;
+    state.chips[name] = !state.chips[name];
+    state.editing = null;
+    paintChips();
+    renderLibrary();
+  });
 });
 
 if (sortInput) sortInput.addEventListener("change", () => {

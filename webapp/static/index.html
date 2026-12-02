@@ -179,6 +179,11 @@
         <input id="filter" type="search" name="filter" autocomplete="off" placeholder="Filter by title, artist or album…" aria-label="Filter the library">
       </div>
     </div>
+    <div class="library-chips" role="group" aria-label="Quick filters">
+      <button class="chip" type="button" data-chip="unknown" aria-pressed="false">Unknown artist<span class="chip-count" data-chip-count="unknown">0</span></button>
+      <button class="chip" type="button" data-chip="video" aria-pressed="false">Videos only<span class="chip-count" data-chip-count="video">0</span></button>
+      <button class="chip" type="button" data-chip="nocover" aria-pressed="false">No cover<span class="chip-count" data-chip-count="nocover">0</span></button>
+    </div>
     <ol class="tracks" id="tracks"></ol>
     <p class="empty" id="empty" hidden></p>
   </section>

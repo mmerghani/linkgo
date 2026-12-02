@@ -61,7 +61,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "41"
+UI_VERSION = "42"
 
 
 # --------------------------------------------------------------------------- #
@@ -105,6 +105,7 @@ def _read_tags(path: Path) -> dict:
         "track": None,
         "duration": None,
         "cover": False,
+        "art": False,
     }
     if MutagenFile is None:
         return info
@@ -126,6 +127,7 @@ def _read_tags(path: Path) -> dict:
     info["year"] = _year_tag(media)
     info["track"] = _track_tag(media)
     info["cover"] = _has_cover(media)
+    info["art"] = info["cover"]  # artwork of its own, before any frame fallback
     # A video always has a picture to show: fall back to a frame from the clip.
     if not info["cover"] and path.suffix.lower() in VIDEO_EXT:
         info["cover"] = True
@@ -518,6 +520,7 @@ def scan_library() -> List[dict]:
                     "mtime": stat.st_mtime,
                     "kind": "video" if path.suffix.lower() in VIDEO_EXT else "audio",
                     "cover": tags["cover"],
+                    "art": tags["art"],
                     "year": tags["year"] or "",
                     "track": tags["track"] or "",
                 }
