@@ -227,6 +227,11 @@
   <div class="lyrics-head">
     <span class="lyrics-title" id="lyrics-title">Lyrics</span>
     <span class="lyrics-tools">
+      <span class="lyrics-offset" aria-label="Lyrics offset">
+        <button class="lyrics-nudge" id="lyrics-earlier" type="button" aria-label="Shift lyrics 0.5 seconds earlier" title="0.5 s earlier" disabled>−</button>
+        <span class="lyrics-offset-value" id="lyrics-offset" role="status" aria-live="polite" title="Offset for this file — saved with it">0.0 s</span>
+        <button class="lyrics-nudge" id="lyrics-later" type="button" aria-label="Shift lyrics 0.5 seconds later" title="0.5 s later" disabled>+</button>
+      </span>
       <button class="lyrics-recheck" id="lyrics-recheck" type="button" title="Ask LRCLIB again for this track, ignoring the saved answer">Re-check</button>
       <button class="lyrics-close" id="lyrics-close" type="button" aria-label="Hide lyrics">×</button>
     </span>

@@ -37,6 +37,9 @@ const lyricsTitle = $("lyrics-title");
 const lyricsToggle = $("lyrics-toggle");
 const lyricsClose = $("lyrics-close");
 const lyricsRecheck = $("lyrics-recheck");
+const lyricsEarlier = $("lyrics-earlier");
+const lyricsLater = $("lyrics-later");
+const lyricsOffsetValue = $("lyrics-offset");
 const audioEl = $("audio");
 const videoEl = $("video");
 const videoSurface = $("video-surface");
@@ -1025,6 +1028,51 @@ let lyricsRequest = 0;
 let lyricsPath = null;
 let lyricsMissed = false;
 
+/* A per-file offset, in seconds, for lyrics timed against another master.
+   Positive values hold the lyrics back, negative ones pull them forward. */
+const LYRICS_OFFSET_KEY = "linkgo.lyricsOffset";
+const LYRICS_OFFSET_STEP = 0.5;
+const LYRICS_OFFSET_LIMIT = 10;
+let lyricsOffset = 0;
+
+function savedLyricsOffset(path) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(LYRICS_OFFSET_KEY) || "{}");
+    const value = Number(saved && saved[path]);
+    return Number.isFinite(value) ? value : 0;
+  } catch (err) {
+    return 0;
+  }
+}
+
+function rememberLyricsOffset(path, value) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(LYRICS_OFFSET_KEY) || "{}");
+    const map = saved && typeof saved === "object" ? saved : {};
+    if (value) map[path] = value;
+    else delete map[path];
+    localStorage.setItem(LYRICS_OFFSET_KEY, JSON.stringify(map));
+  } catch (err) {
+    /* no storage: the offset still applies until the page is reloaded */
+  }
+}
+
+function paintLyricsOffset() {
+  const synced = lyricsTimes.length > 0 && Boolean(lyricsPath);
+  lyricsOffsetValue.textContent = `${lyricsOffset > 0 ? "+" : ""}${lyricsOffset.toFixed(1)} s`;
+  lyricsOffsetValue.classList.toggle("is-set", lyricsOffset !== 0);
+  lyricsEarlier.disabled = !synced || lyricsOffset <= -LYRICS_OFFSET_LIMIT;
+  lyricsLater.disabled = !synced || lyricsOffset >= LYRICS_OFFSET_LIMIT;
+}
+
+function nudgeLyrics(step) {
+  if (!lyricsPath || !lyricsTimes.length) return;
+  lyricsOffset = Math.max(-LYRICS_OFFSET_LIMIT, Math.min(LYRICS_OFFSET_LIMIT, lyricsOffset + step));
+  rememberLyricsOffset(lyricsPath, lyricsOffset);
+  paintLyricsOffset();
+  paintLyrics(currentMedia() ? currentMedia().currentTime : 0);
+}
+
 function setLyricsOpen(open) {
   lyricsPreferred = open;
   lyricsSection.hidden = !open;
@@ -1035,7 +1083,7 @@ function setLyricsOpen(open) {
 
 function paintLyrics(time) {
   if (lyricsSection.hidden || !lyricsTimes.length) return;
-  const at = time + 0.25;
+  const at = time - lyricsOffset + 0.25;
   let index = -1;
   for (let cursor = 0; cursor < lyricsTimes.length; cursor += 1) {
     if (lyricsTimes[cursor] <= at) index = cursor;
@@ -1082,6 +1130,8 @@ async function loadLyrics(item, { refresh = false, force = false } = {}) {
   lyricsCurrentWord = -1;
   lyricsLines.innerHTML = "";
   lyricsPath = item.path;
+  lyricsOffset = savedLyricsOffset(item.path);
+  paintLyricsOffset();
   lyricsTitle.textContent = item.title;
   lyricsStatus.textContent = refresh ? "Asking LRCLIB again…" : "Looking for lyrics…";
   lyricsToggle.disabled = false;
@@ -1123,6 +1173,7 @@ async function loadLyrics(item, { refresh = false, force = false } = {}) {
     lyricsStatus.textContent = data.synced
       ? `${credit} — ${data.wordSync ? "word-synced" : "synced"} lyrics from ${data.source || "LRCLIB"}.`
       : `${credit} — lyrics from ${data.source || "LRCLIB"} (not time-synced).`;
+    paintLyricsOffset();
     setLyricsOpen(force ? true : lyricsPreferred);
     paintLyrics(currentMedia() ? currentMedia().currentTime : 0);
   } catch (err) {
@@ -1156,6 +1207,8 @@ lyricsToggle.addEventListener("click", () => {
   loadLyrics(state.playing, { refresh: true, force: true });
 });
 
+lyricsEarlier.addEventListener("click", () => nudgeLyrics(-LYRICS_OFFSET_STEP));
+lyricsLater.addEventListener("click", () => nudgeLyrics(LYRICS_OFFSET_STEP));
 lyricsRecheck.addEventListener("click", recheckLyrics);
 lyricsClose.addEventListener("click", () => setLyricsOpen(false));
 

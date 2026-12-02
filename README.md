@@ -52,7 +52,8 @@ first, with cover art, artist, album and duration; a file added by hand shows up
   last edit can be undone with one click. Every row can also be revealed in Finder.
 - Lyrics: the lines button in the player fetches time-synced lyrics from LRCLIB and scrolls them above
   the player, with a local cache so they still show offline. Entries that carry word-level timings
-  light up word by word; the rest highlight a line at a time.
+  light up word by word; the rest highlight a line at a time. A half-second nudge lines lyrics up with
+  a different master, and the offset is remembered per file.
 - **Play next** on a row parks that track after the one playing; the list button in the bar shows what
   is lined up. Playlists keep their own order in `~/Library/Application Support/Linkgo/playlists.json`
   and play through as a set, so next/previous and repeat follow the list, not the whole library.

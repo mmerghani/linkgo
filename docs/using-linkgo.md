@@ -89,6 +89,12 @@ as they are sung and the line dims behind them. Plain-only entries are listed as
 Word timings come from LRCLIB's Lyricsfile records (the ones its site marks as word-synced); most songs
 only have line timings, and those simply highlight a line at a time as before.
 
+If the lyrics run ahead of or behind the audio — usually because LRCLIB timed a different master, a
+radio edit or a version with a longer intro — use the **−** and **+** buttons beside **Re-check**: each
+press moves the lyrics half a second later or earlier, up to ten seconds either way, and the readout
+shows the current offset. The offset is saved per file, so it is still there the next time that track
+plays (rename the file and it starts from zero again).
+
 The match uses the artist and title tags plus the file's duration, so a track without an artist tag
 finds nothing. Downloads often carry the whole video title in the tag, so a leading `Artist - ` and
 markers like `(Official Video)`, `[Audio]` or `(Lyrics)` are stripped before the lookup; if the title
