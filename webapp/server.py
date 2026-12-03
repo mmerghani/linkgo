@@ -69,7 +69,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "85"
+UI_VERSION = "86"
 
 
 # --------------------------------------------------------------------------- #
@@ -1868,6 +1868,17 @@ def lock_channel_list(list_id: str, payload: ListLock) -> dict:
     return {"ok": True, "list": row, "pinSet": True}
 
 
+@app.get("/api/channels/locked")
+def channel_is_locked(u: str = "") -> dict:
+    """Whether one address belongs to a locked list.
+
+    The page asks this before it starts a channel, because a stream that answers
+    the browser directly never passes through the relay — which is where the
+    refusal otherwise lives.
+    """
+    return {"locked": _stream_is_locked(u.strip())}
+
+
 @app.post("/api/channels/lists/unlock")
 def unlock_channel_lists(payload: ListUnlock) -> dict:
     """One PIN opens every locked list: there is one PIN, so there is one door."""
@@ -2067,11 +2078,17 @@ def channel_favorites() -> dict:
     Reading them also admits their addresses to the relay: each one came from a
     list you loaded, and you asked for it to be kept, so a favourite still plays
     through the relay after a restart without reading that list again.
+
+    One kept from a locked list is neither admitted nor playable: it is marked,
+    so the page can leave it out of My channels instead of offering a card that
+    can only fail.
     """
     with CHANNELS_LOCK:
         rows = load_favorites()
     for row in rows:
-        _allow_stream(row["url"])
+        row["locked"] = _stream_is_locked(row["url"])
+        if not row["locked"]:
+            _allow_stream(row["url"])
     return {"favorites": rows}
 
 

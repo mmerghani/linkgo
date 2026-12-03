@@ -231,6 +231,11 @@ it, it is not read for **All lists** search, so its channels cannot turn up in a
 its streams are served, including a favourite kept from before the lock. Pressing **2 locked** asks
 for the PIN and brings every locked list back at once; there is one PIN, so there is one door.
 
+A channel kept in **My channels** from a locked list is left out of that row while the list is locked
+— the note counts it, `23 kept · 1 locked` — and put back when the list is unlocked. Clicking a card
+that came from a locked list is refused before anything starts, which matters because a stream that
+answers this browser directly never passes through Linkgo's relay at all: the page asks first.
+
 Locking the list you are watching empties the grid and the tab says the list is locked, because the
 page may no longer read it.
 

@@ -2704,7 +2704,30 @@ async function attachStream(channel, relayed = false) {
   });
 }
 
-function playChannel(channel) {
+/* A channel from a locked list is refused before anything is started. The page
+   asks the server, because a stream that plays straight from its own host never
+   reaches the relay where the lock is enforced. */
+const lockedAnswers = new Map();
+
+async function channelIsLocked(url) {
+  if (!url) return false;
+  if (lockedAnswers.has(url)) return lockedAnswers.get(url);
+  try {
+    const response = await fetch(`/api/channels/locked?u=${encodeURIComponent(url)}`);
+    const data = await response.json().catch(() => ({}));
+    const locked = Boolean(data.locked);
+    lockedAnswers.set(url, locked);
+    return locked;
+  } catch (err) {
+    return false;
+  }
+}
+
+async function playChannel(channel) {
+  if (await channelIsLocked(channel.url)) {
+    flash(`${channel.name} is in a locked list. Unlock it with your PIN first.`);
+    return;
+  }
   stopStream();
   audioEl.pause();
   videoSurface.hidden = false;
@@ -3321,7 +3344,9 @@ async function submitPin() {
     if (!response.ok) throw new Error(data.detail || "That did not work.");
     closePinDialog();
     state.pinSet = true;
+    lockedAnswers.clear();
     await fetchChannelLists();
+    await fetchFavorites();
     if (locking) {
       flash(`“${entry.row.name}” is locked.`, false);
       forgetLockedList(entry.row.url);
@@ -3373,16 +3398,23 @@ function favoriteChannel(row) {
 /* My channels: the same cards when browsing, editable rows while editing.
    It belongs to the Favourites view, so it is only drawn while that is chosen. */
 function renderFavorites() {
-  const count = state.favorites.length;
-  channelsFavs.hidden = !state.channelFavOnly || count === 0 || searchAllActive();
+  // A channel kept from a locked list leaves My channels with it, and comes back
+  // when the list is unlocked: a card that can only be refused is not a card.
+  const visible = state.favorites.filter((row) => !row.locked);
+  const lockedCount = state.favorites.length - visible.length;
+  const count = visible.length;
+  // The row stays while anything is kept, even if a lock is hiding all of it:
+  // the note then says how many are locked rather than the row vanishing.
+  channelsFavs.hidden =
+    !state.channelFavOnly || state.favorites.length === 0 || searchAllActive();
   // Hidden during a search, but still drawn: the row comes back exactly as it was.
-  if (!count || !state.channelFavOnly) {
+  if (!state.favorites.length || !state.channelFavOnly) {
     channelsFavList.innerHTML = "";
     channelsFavsNote.textContent = "";
     return;
   }
   const query = state.channelFilter.trim().toLowerCase();
-  const shown = state.favorites.filter(
+  const shown = visible.filter(
     (row) =>
       !query ||
       row.name.toLowerCase().includes(query) ||
@@ -3392,7 +3424,9 @@ function renderFavorites() {
   channelsFavsEdit.setAttribute("aria-pressed", String(state.favEditing));
   channelsFavsNote.textContent = state.favEditing
     ? "Your name, your order — the stream and the list stay as they are."
-    : `${shown.length === count ? count : `${shown.length} of ${count}`} kept · they stay when you load a list again`;
+    : `${shown.length === count ? count : `${shown.length} of ${count}`} kept${
+        lockedCount ? ` · ${lockedCount} locked` : ""
+      } · they stay when you load a list again`;
   if (state.favEditing) {
     channelsFavList.className = "ch-fav-list is-editing";
     channelsFavList.innerHTML = shown
