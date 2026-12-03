@@ -2618,23 +2618,36 @@ function loadHls() {
 
 /* Chrome and Firefox cannot play HLS on their own; Safari can. hls.js is only
    fetched the first time a stream actually needs it. */
-async function attachStream(channel) {
+async function attachStream(channel, relayed = false) {
+  if (hlsPlayer) {
+    hlsPlayer.destroy();
+    hlsPlayer = null;
+  }
   videoEl.removeAttribute("src");
+  const throughRelay = relayed || streamRelayed(channel);
+  const url = throughRelay ? relayUrl(channel) : channel.url;
   if (wantsHls(channel.url) && !prefersNativeHls()) {
     try {
       const Hls = await loadHls();
-      hlsPlayer = new Hls({ enableWorker: true });
-      hlsPlayer.on(Hls.Events.ERROR, (event, data) => {
-        if (data && data.fatal) flash(`${channel.name} stopped sending video.`);
+      const player = new Hls({ enableWorker: true });
+      hlsPlayer = player;
+      player.on(Hls.Events.ERROR, (event, data) => {
+        if (!data || !data.fatal) return;
+        if (!throughRelay) {
+          // A host that blocks the page but answers the server: play it through the relay.
+          attachStream(channel, true);
+          return;
+        }
+        flash(`${channel.name} stopped sending video.`);
       });
-      hlsPlayer.loadSource(channel.url);
-      hlsPlayer.attachMedia(videoEl);
+      player.loadSource(url);
+      player.attachMedia(videoEl);
     } catch (err) {
       flash(err.message || "That stream needs a player this browser does not have.");
       return;
     }
   } else {
-    videoEl.src = channel.url;
+    videoEl.src = url;
   }
   videoEl.play().catch(() => {
     /* autoplay blocked: the transport button still starts it */
@@ -2683,6 +2696,19 @@ function channelIsDead(channel) {
   return state.channelHealth[channel.url] === false;
 }
 
+/* A channel's own headers (#EXTVLCOPT) can only be sent by the local server, and
+   a host that refuses the page for a cross-origin fetch has to be read through
+   it as well. Both play from the relay: same origin, so hls.js is happy. */
+function relayUrl(channel) {
+  const tail = channel.h ? `&h=${encodeURIComponent(channel.h)}` : "";
+  return `/api/channels/stream?u=${encodeURIComponent(channel.url)}${tail}`;
+}
+
+function streamRelayed(channel) {
+  return Boolean(channel.h) || state.channelHealth[channel.url] === "proxy";
+}
+
+
 function renderChannels() {
   const current = state.playing && state.playing.streaming ? state.playing.path : "";
   let rows = state.channels.filter(channelMatches);
@@ -2702,6 +2728,7 @@ function renderChannels() {
   channelsList.innerHTML = shown
     .map((channel) => {
       const dead = channelIsDead(channel);
+      const relayed = !dead && streamRelayed(channel);
       return `
       <li>
         <button class="ch-row${channel.url === current ? " is-playing" : ""}${dead ? " is-dead" : ""}" type="button" data-url="${encodeURIComponent(channel.url)}" aria-label="Play ${escapeHtml(channel.name)}">
@@ -2713,7 +2740,11 @@ function renderChannels() {
           <span class="ch-lines">
             <span class="ch-name">${escapeHtml(channel.name)}</span>
             <span class="ch-group">${escapeHtml((channel.groups || []).join(" · ") || "Ungrouped")}${
-              dead ? '<span class="ch-dead">no signal</span>' : ""
+              dead
+                ? '<span class="ch-dead">no signal</span>'
+                : relayed
+                ? '<span class="ch-via">via relay</span>'
+                : ""
             }</span>
           </span>
         </button>
@@ -2834,12 +2865,21 @@ async function browserCanPlay(url) {
   }
 }
 
+/* Ask the relay itself, so a channel is never called playable on a guess. */
+async function relayAnswers(channel) {
+  if (!wantsHls(channel.url)) return false;
+  try {
+    const response = await fetch(relayUrl(channel), { cache: "no-store" });
+    if (!response.ok) return false;
+    return /mpegurl/i.test(response.headers.get("content-type") || "");
+  } catch (err) {
+    return false;
+  }
+}
+
 async function checkChannels() {
   if (state.channelChecking || !state.channels.length) return;
-  const targets = state.channels
-    .filter(channelMatches)
-    .slice(0, CHANNEL_PAGE)
-    .map((channel) => channel.url);
+  const targets = state.channels.filter(channelMatches).slice(0, CHANNEL_PAGE);
   if (!targets.length) return;
   state.channelChecking = true;
   channelsCheck.disabled = true;
@@ -2851,14 +2891,25 @@ async function checkChannels() {
       const response = await fetch("/api/channels/probe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ urls: batch }),
+        body: JSON.stringify({
+          items: batch.map((channel) => ({ url: channel.url, h: channel.h || "" })),
+        }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.detail || "The stream check stopped.");
       const reachable = data.results || {};
       await Promise.all(
-        batch.map(async (url) => {
-          state.channelHealth[url] = Boolean(reachable[url]) && (await browserCanPlay(url));
+        batch.map(async (channel) => {
+          if (!reachable[channel.url]) {
+            state.channelHealth[channel.url] = false;
+            return;
+          }
+          if (await browserCanPlay(channel.url)) {
+            state.channelHealth[channel.url] = "direct";
+            return;
+          }
+          // The page is not allowed to read this one, but the relay may still play it.
+          state.channelHealth[channel.url] = (await relayAnswers(channel)) ? "proxy" : false;
         })
       );
     } catch (err) {

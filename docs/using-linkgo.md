@@ -132,15 +132,26 @@ entry (the list itself belongs to whoever publishes it, so nothing is lost). Sav
 Nothing is downloaded and nothing joins the library: a stream stays a stream, so it has no cover art,
 no tags and no place in playlists or the queue. HLS plays through `hls.js`, which the page fetches
 from a CDN the first time a stream needs it — those lists therefore need a connection to that CDN as
-well — except in Safari, whose own player is used instead. The list itself is fetched by the local
-server over http or https only, so a playlist behind a login or a required header is out of scope.
+well — except in Safari, whose own player is used instead.
+
+Many streams only answer a request that looks the way their provider expects. Lists say so in
+`#EXTVLCOPT` lines — `http-user-agent` and `http-referrer` — and Xtream lists in an `#EXTHTTP` object;
+Linkgo reads those and keeps them with the channel. A browser cannot send them, so such a channel
+plays through the local server instead: **via relay** on the row means Linkgo fetched the stream and
+handed it to the player from its own address. The relay also takes over for any channel the page is
+not allowed to fetch but the server is — the ones that answer `curl` with a clean 200 and the browser
+with a 403. Child playlists, segments, init sections and AES keys all come back through it too, so a
+stream never has to be reachable from the page itself. Only `User-Agent`, `Referer` and `Origin` are
+forwarded, other headers a list asks for are ignored, and every address is still fetched by this Mac
+on the connection you already have.
 
 Channels die, so **Check streams** asks every stream in the current view for its first bytes: from
-this Mac, so it sees the same network, DNS and region limits you do, and for HLS also from the page
-itself, because the browser has to fetch the playlist to play it and a host that refuses cross-origin
-requests cannot play there even when the server can reach it. Channels that do not answer get a
-struck-through name and **no signal**, and **Hide dead** takes them out of the list — the line above
-the picker counts what answered and what did not. The check runs 25 streams at a time with progress
+this Mac, so it sees the same network, DNS and region limits you do, and with the headers the
+channel's own list asked for. For HLS the page asks as well, because `hls.js` has to fetch the
+playlist itself; when the page is refused but the server is not, the relay is asked before the
+channel is judged — a 403 to the browser that the server can play is a working channel, not a dead
+one. Channels that answer nowhere get a struck-through name and **no signal**, and **Hide dead**
+takes them out of the list — the line above the picker counts what answered and what did not. The check runs 25 streams at a time with progress
 shown; a 286-channel list takes a few seconds. A check is a moment in time: streams come back and
 drop out, so **Check again** when a channel that used to work fails.
 

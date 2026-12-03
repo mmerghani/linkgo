@@ -10,6 +10,7 @@ Binds to 127.0.0.1 only: this is a personal tool for one machine.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import mimetypes
@@ -63,7 +64,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "73"
+UI_VERSION = "74"
 
 
 # --------------------------------------------------------------------------- #
@@ -1066,31 +1067,105 @@ CHANNEL_LIMIT = 100_000
 CHANNEL_LIST_BYTES = 64 * 1024 * 1024
 EXTINF_ATTRS = re.compile(r'([A-Za-z0-9_-]+)="([^"]*)"')
 
+# Streams that only answer a request shaped the way their provider wants: lists
+# carry that in #EXTVLCOPT lines (VLC) or an #EXTHTTP JSON object (Xtream).
+STREAM_HEADER_NAMES = {
+    "user-agent": "User-Agent",
+    "referer": "Referer",
+    "referrer": "Referer",
+    "origin": "Origin",
+}
+STREAM_UA = "Linkgo (local)"
+
+
+def _clean_stream_headers(raw: object) -> Dict[str, str]:
+    """Only the few headers a playlist may add, stripped of anything that could
+    split a request line. A list is untrusted input; nothing else is passed on."""
+    clean: Dict[str, str] = {}
+    if not isinstance(raw, dict):
+        return clean
+    for key, value in raw.items():
+        # #EXTVLCOPT names them http-user-agent / http-referrer; #EXTHTTP does not.
+        name = STREAM_HEADER_NAMES.get(str(key).strip().lower().removeprefix("http-"))
+        text = re.sub(r"[\r\n\x00]+", " ", str(value)).strip()[:512]
+        if name and text:
+            clean[name] = text
+    return clean
+
+
+def _header_token(headers: Dict[str, str]) -> str:
+    """A channel's headers, carried in the relay URL rather than in a server map,
+    so a relayed segment still knows them after a restart."""
+    blob = json.dumps(headers, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    return base64.urlsafe_b64encode(blob).decode("ascii").rstrip("=")
+
+
+def _headers_from_token(token: str) -> Dict[str, str]:
+    if not token or len(token) > 4096:
+        return {}
+    try:
+        blob = base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))
+        return _clean_stream_headers(json.loads(blob))
+    except (ValueError, TypeError, UnicodeDecodeError):
+        return {}
+
+
+def _split_extinf(line: str) -> tuple[str, str]:
+    """The attribute block and the title of an #EXTINF line.
+
+    The title follows the first comma outside quotes: channel names and user
+    agents both contain commas, so splitting at the first one either way
+    mangles the row.
+    """
+    quoted = False
+    for index, char in enumerate(line):
+        if char == '"':
+            quoted = not quoted
+        elif char == "," and not quoted:
+            return line[:index], line[index + 1 :]
+    return line, ""
+
 
 def parse_m3u(text: str, base: str) -> tuple[List[dict], bool]:
     """Channels from an extended M3U: the #EXTINF attributes, then the stream URL.
 
-    Handles #EXTGRP, skips the other directives (#EXTVLCOPT, #KODIPROP, #EXTM3U),
-    and resolves relative URLs against the playlist's own address. The second
-    value says the list ran past CHANNEL_LIMIT and was cut there.
+    Handles #EXTGRP, keeps the headers a channel asks for in #EXTVLCOPT or
+    #EXTHTTP, skips the rest of the directives, and resolves relative URLs
+    against the playlist's own address. The second value says the list ran past
+    CHANNEL_LIMIT and was cut there.
     """
     rows: List[dict] = []
     truncated = False
     attrs: Dict[str, str] = {}
     name = ""
     group = ""
+    stream_headers: Dict[str, str] = {}
     for raw in text.splitlines():
         line = raw.strip().lstrip("\ufeff")
         if not line:
             continue
         upper = line.upper()
         if upper.startswith("#EXTINF"):
-            info, _, title = line.partition(",")
+            info, title = _split_extinf(line)
             attrs = dict(EXTINF_ATTRS.findall(info))
             name = (title or attrs.get("tvg-name") or "").strip()
+            # Some lists put the request headers in the #EXTINF line itself,
+            # as http-user-agent="..." beside the usual tvg- attributes.
+            stream_headers.update(_clean_stream_headers(attrs))
             continue
         if upper.startswith("#EXTGRP:"):
             group = line.split(":", 1)[1].strip()
+            continue
+        if upper.startswith("#EXTVLCOPT:"):
+            attr, _, value = line.split(":", 1)[1].partition("=")
+            stream_headers.update(_clean_stream_headers({attr: value}))
+            continue
+        if upper.startswith("#EXTHTTP:"):
+            try:
+                extra = json.loads(line.split(":", 1)[1])
+            except ValueError:
+                extra = None
+            stream_headers.update(_clean_stream_headers(extra))
             continue
         if line.startswith("#"):
             continue
@@ -1103,15 +1178,19 @@ def parse_m3u(text: str, base: str) -> tuple[List[dict], bool]:
         # group-title is often "Movies;Series": one channel, two groups.
         raw_group = group or attrs.get("group-title", "")
         groups = [part.strip() for part in raw_group.split(";") if part.strip()]
-        rows.append(
-            {
-                "name": name or parsed.path.rsplit("/", 1)[-1] or target,
-                "groups": list(dict.fromkeys(groups)),
-                "logo": attrs.get("tvg-logo", ""),
-                "url": target,
-            }
-        )
-        name, attrs, group = "", {}, ""
+        row = {
+            "name": name or parsed.path.rsplit("/", 1)[-1] or target,
+            "groups": list(dict.fromkeys(groups)),
+            "logo": attrs.get("tvg-logo", ""),
+            "url": target,
+        }
+        # The page cannot send these headers itself, so it plays such a channel
+        # through the relay, which can: the token travels in the relay URL.
+        if stream_headers:
+            row["headers"] = dict(stream_headers)
+            row["h"] = _header_token(stream_headers)
+        rows.append(row)
+        name, attrs, group, stream_headers = "", {}, "", {}
         if len(rows) >= CHANNEL_LIMIT:
             truncated = True
             break
@@ -1205,8 +1284,14 @@ def channels(payload: ChannelRequest) -> dict:
     return {"url": link, "count": len(rows), "truncated": truncated, "channels": rows}
 
 
+class ProbeItem(BaseModel):
+    url: str
+    h: str = ""
+
+
 class ChannelProbe(BaseModel):
-    urls: List[str]
+    items: List[ProbeItem] = []
+    urls: List[str] = []
 
 
 PROBE_MAX = 60
@@ -1214,15 +1299,18 @@ PROBE_TIMEOUT = 5
 PROBE_WORKERS = 10
 
 
-def _stream_answers(url: str) -> bool:
+def _stream_answers(url: str, headers: Optional[Dict[str, str]] = None) -> bool:
     """Ask a stream for its first bytes: a dead one answers 403/404, a stream
     whose host is gone fails DNS, and a moved channel often returns a web page
-    where the playlist should be. Cheap enough to run over a whole list."""
+    where the playlist should be. Cheap enough to run over a whole list.
+
+    The headers are the ones the channel's own list asked for, because a stream
+    that refuses a bare request is exactly the kind the relay can still play."""
     if not url.startswith(("http://", "https://")):
         return False
-    request = urllib.request.Request(
-        url, headers={"User-Agent": "Linkgo (local)", "Accept": "*/*"}, method="GET"
-    )
+    outgoing = {"User-Agent": STREAM_UA, "Accept": "*/*"}
+    outgoing.update(headers or {})
+    request = urllib.request.Request(url, headers=outgoing, method="GET")
     try:
         with urllib.request.urlopen(request, timeout=PROBE_TIMEOUT) as response:
             head = response.read(2048)
@@ -1238,17 +1326,139 @@ def probe_channels(payload: ChannelProbe) -> dict:
     The check runs from this Mac, so it sees the same network, DNS and region
     limits the player does — a channel that fails here would fail on click.
     """
-    urls: List[str] = []
-    for raw in payload.urls[:PROBE_MAX]:
+    wanted: List[tuple[str, Dict[str, str]]] = []
+    seen = set()
+    for item in payload.items:
+        link = item.url.strip()
+        if link and link not in seen:
+            seen.add(link)
+            wanted.append((link, _headers_from_token(item.h)))
+    for raw in payload.urls:
         link = str(raw).strip()
-        if link and link not in urls:
-            urls.append(link)
+        if link and link not in seen:
+            seen.add(link)
+            wanted.append((link, {}))
+    wanted = wanted[:PROBE_MAX]
     results: dict = {}
-    if urls:
+    if wanted:
         with ThreadPoolExecutor(max_workers=PROBE_WORKERS) as pool:
-            for link, live in zip(urls, pool.map(_stream_answers, urls)):
+            answers = pool.map(lambda pair: _stream_answers(*pair), wanted)
+            for (link, _headers), live in zip(wanted, answers):
                 results[link] = bool(live)
     return {"results": results}
+
+
+# The relay: streams fetched by this Mac and handed to the page, so a host that
+# refuses the browser (a required Referer or user agent, a cross-origin block)
+# can still play. hls.js needs to read the playlist itself, so the playlist and
+# every address inside it are rewritten to come back here.
+
+RELAY_TIMEOUT = 15
+RELAY_CHUNK = 64 * 1024
+RELAY_PLAYLIST_BYTES = 8 * 1024 * 1024
+URI_ATTR = re.compile(r'URI="([^"]*)"')
+
+
+def _relayed_link(link: str, token: str) -> str:
+    path = "/api/channels/stream?u=" + urllib.parse.quote(link, safe="")
+    return path + ("&h=" + urllib.parse.quote(token, safe="") if token else "")
+
+
+def _rewrite_playlist(text: str, base: str, token: str) -> str:
+    """Point every address in a playlist back at the relay: the child playlists,
+    the segments, the init sections and the AES keys alike."""
+    lines: List[str] = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith("#"):
+            if 'URI="' in line:
+                line = URI_ATTR.sub(
+                    lambda hit: 'URI="%s"'
+                    % _relayed_link(urllib.parse.urljoin(base, hit.group(1)), token),
+                    line,
+                )
+            lines.append(line)
+            continue
+        lines.append(_relayed_link(urllib.parse.urljoin(base, line), token))
+    return "\n".join(lines) + "\n"
+
+
+@app.get("/api/channels/stream")
+def channel_stream(request: Request) -> Response:
+    """Fetch a stream — or one of its playlists, segments or keys — from here.
+
+    The page asks for it on its own origin, which is what makes a stream the
+    browser is not allowed to fetch directly playable through hls.js. The `h`
+    token carries the headers the channel's list asked for; nothing else is
+    forwarded, and the caller cannot name its own headers.
+    """
+    target = (request.query_params.get("u") or "").strip()
+    if urllib.parse.urlsplit(target).scheme not in ("http", "https"):
+        raise HTTPException(status_code=400, detail="Only http(s) streams can be relayed.")
+    token = request.query_params.get("h") or ""
+    headers = {"User-Agent": STREAM_UA, "Accept": "*/*"}
+    headers.update(_headers_from_token(token))
+    outgoing = urllib.request.Request(target, headers=headers)
+    asked_range = request.headers.get("range")
+    if asked_range:
+        outgoing.add_header("Range", asked_range)
+    try:
+        upstream = urllib.request.urlopen(outgoing, timeout=RELAY_TIMEOUT)
+    except urllib.error.HTTPError as exc:
+        return Response(
+            status_code=exc.code,
+            content=f"The stream answered HTTP {exc.code}.\n",
+            media_type="text/plain",
+        )
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        return Response(
+            status_code=502,
+            content=f"The stream could not be reached: {exc}\n",
+            media_type="text/plain",
+        )
+
+    head = upstream.read(2048)
+    text_head = head.lstrip(b"\xef\xbb\xbf \t\r\n").upper()
+    if text_head.startswith(b"#EXTM3U"):
+        body = head + upstream.read(RELAY_PLAYLIST_BYTES)
+        final = upstream.geturl()
+        charset = upstream.headers.get_content_charset()
+        upstream.close()
+        text = _playlist_text(body, charset)
+        return Response(
+            _rewrite_playlist(text, final, token),
+            media_type="application/vnd.apple.mpegurl",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    if not head:
+        upstream.close()
+        return Response(
+            status_code=502, content="The stream sent nothing.\n", media_type="text/plain"
+        )
+
+    passthrough = {"Cache-Control": "no-store"}
+    for name in ("Content-Range", "Accept-Ranges", "Content-Length", "Last-Modified", "ETag"):
+        value = upstream.headers.get(name)
+        if value:
+            passthrough[name] = value
+
+    def pipe():
+        try:
+            yield head
+            for block in iter(lambda: upstream.read(RELAY_CHUNK), b""):
+                yield block
+        finally:
+            upstream.close()
+
+    return StreamingResponse(
+        pipe(),
+        status_code=getattr(upstream, "status", 200),
+        headers=passthrough,
+        media_type=upstream.headers.get_content_type(),
+    )
 
 
 # Saved playlists: the address, a name, and how many channels it had when read.
