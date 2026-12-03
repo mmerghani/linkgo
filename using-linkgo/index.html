@@ -2951,9 +2951,11 @@ alone.</p>
 track, its name and how many tracks (and minutes) it holds; click it to unfold the tracks, which are
 laid out like library rows — art, title, artist, length — and click any of them to play the list from
 that point.</p>
-<p>The actions sit quietly on the row: a play and a trash button appear over a playlist when you hover
-it (or tab to it), the same for removing a single track. <strong>Delete</strong> removes the list itself and leaves
-every file in the library.</p>
+<p>The actions sit quietly on the row: play, download and trash buttons appear over a playlist when you
+hover it (or tab to it), the same for removing a single track. <strong>Download</strong> writes the list into
+<code>~/Music</code> as <code>&lt;name&gt;.m3u8</code> — the same plain playlist file spotDL's <code>--m3u</code> writes — so VLC, IINA or
+any player that reads <code>.m3u</code> can play the list without Linkgo; it holds the files' paths, not copies.
+<strong>Delete</strong> removes the list itself and leaves every file in the library.</p>
 <p>The <strong>+</strong> button on a library row drops a small menu right under the row — it does not cover the
 library — listing your playlists with how many tracks each holds. Pick one to add the track, or type a
 name in the menu's field to create a list with that track already in it. Starting a playlist makes that
