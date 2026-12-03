@@ -75,6 +75,15 @@ const railNow = $("rail-now");
 const railArt = $("rail-art");
 const railTitle = $("rail-title");
 const railArtist = $("rail-artist");
+const railClose = $("rail-close");
+const railSeek = $("rail-seek");
+const railClock = $("rail-clock");
+const railDuration = $("rail-duration");
+const railPlay = $("rail-play");
+const railPlayShape = $("rail-play-shape");
+const railPrev = $("rail-prev");
+const railNext = $("rail-next");
+let railCardHidden = false;
 const playButton = $("play");
 const playShape = $("play-shape");
 const prevButton = $("prev");
@@ -632,6 +641,9 @@ function currentMedia() {
 function setTransport(playing) {
   playShape.setAttribute("d", playing ? PAUSE_ICON : PLAY_ICON);
   playButton.setAttribute("aria-label", playing ? "Pause" : "Play");
+  railPlayShape.setAttribute("d", playing ? PAUSE_ICON : PLAY_ICON);
+  railPlay.setAttribute("aria-label", playing ? "Pause" : "Play");
+  railPlay.title = playing ? "Pause" : "Play";
   paintRowPlayState();
 }
 
@@ -669,6 +681,7 @@ function startItem(item, autoplay = true, remember = true) {
 
   videoSurface.hidden = item.kind !== "video";
   if (item.kind === "video") dockVideoSurface();
+  railCardHidden = false;
   state.playing = item;
   paintRail();
   loadLyrics(item);
@@ -1521,6 +1534,19 @@ function refreshClock() {
     seek.value = String(Math.round((media.currentTime / duration) * 1000));
   }
   paintLyrics(media.currentTime);
+  paintRailClock();
+}
+
+/* the rail's own clock and seek bar follow the same media as the bottom bar */
+function paintRailClock() {
+  const media = currentMedia();
+  const duration = media && Number.isFinite(media.duration) ? media.duration : 0;
+  const at = media ? media.currentTime : 0;
+  railClock.textContent = clockText(at);
+  railDuration.textContent = clockText(duration);
+  if (duration > 0 && document.activeElement !== railSeek) {
+    railSeek.value = String(Math.round((at / duration) * 1000));
+  }
 }
 
 [audioEl, videoEl].forEach((media) => {
@@ -2519,9 +2545,10 @@ $("video-close").addEventListener("click", () => {
 /* ---------------------------------------------------------------- the rail */
 /* The rail is the right-hand column: the player card on top, lyrics under it. */
 function paintRailNow() {
-  const item = state.playing && state.playing.kind !== "video" ? state.playing : null;
+  const item = state.playing && state.playing.kind !== "video" && !railCardHidden ? state.playing : null;
   railNow.hidden = !item;
   if (!item) return;
+  paintRailClock();
   railTitle.textContent = item.title;
   railArtist.textContent = [item.artist, item.album].filter(Boolean).join(" — ") || item.name;
   if (railArt.dataset.path !== item.path) {
@@ -2534,11 +2561,30 @@ function paintRailNow() {
 }
 
 function paintRail() {
-  const open = Boolean(state.playing) || !lyricsSection.hidden;
+  const playing = Boolean(state.playing);
+  const cardShown =
+    playing &&
+    (state.playing.kind === "video" ? !videoSurface.hidden : !railCardHidden);
+  const open = cardShown || !lyricsSection.hidden;
   rail.hidden = !open;
   document.body.classList.toggle("rail-open", open);
   paintRailNow();
 }
+
+railPlay.addEventListener("click", togglePlayback);
+railPrev.addEventListener("click", previousTrack);
+railNext.addEventListener("click", () => nextTrack());
+
+railSeek.addEventListener("input", () => {
+  const media = currentMedia();
+  if (!media || !Number.isFinite(media.duration) || media.duration <= 0) return;
+  media.currentTime = (Number(railSeek.value) / 1000) * media.duration;
+});
+
+railClose.addEventListener("click", () => {
+  railCardHidden = true;
+  paintRail();
+});
 
 /* The video card is docked in the rail. Dragging its grip floats it over the
    page, and a double-click on the grip puts it back in the rail. */

@@ -120,6 +120,7 @@ body {
   flex-wrap: wrap;
   justify-content: flex-start;
   gap: 2px;
+  min-width: 0;
   padding: 4px;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid var(--hairline);
@@ -132,6 +133,7 @@ body {
   padding: 7px 13px;
   min-height: 30px;
   color: var(--muted-strong);
+  white-space: nowrap;
 }
 
 .readout-actions .ghost:hover {
@@ -1432,14 +1434,24 @@ input[type="range"] {
 
 body.rail-open { padding-right: calc(360px + 32px); }
 
-/* What is playing, when it is not a clip with a picture to show. Kept to a
-   single row so the lyrics below keep most of the column. */
+/* the toolbar keeps one line beside the column instead of folding into two */
+body.rail-open .readout-actions {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+body.rail-open .readout-actions::-webkit-scrollbar { display: none; }
+
+@media (min-width: 1025px) {
+  body.rail-open .masthead { flex-wrap: nowrap; }
+}
+
+/* What is playing, when it is not a clip with a picture to show: a small player
+   with its own seek bar, transport and a way to put it away. */
 .rail-now {
   flex: none;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px;
+  padding: 14px;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02)), var(--card);
   border: 1px solid var(--hairline);
   border-radius: 18px;
@@ -1448,15 +1460,21 @@ body.rail-open { padding-right: calc(360px + 32px); }
 
 .rail-now[hidden] { display: none; }
 
+.rail-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .rail-art {
   flex: none;
-  width: 68px;
-  height: 68px;
+  width: 84px;
+  height: 84px;
   display: grid;
   place-items: center;
   overflow: hidden;
   background: var(--field);
-  border-radius: 10px;
+  border-radius: 12px;
 }
 
 .rail-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -1469,7 +1487,83 @@ body.rail-open { padding-right: calc(360px + 32px); }
   color: var(--muted);
 }
 
-.rail-now-text { min-width: 0; }
+.rail-now-text { min-width: 0; flex: 1; }
+
+.rail-close {
+  flex: none;
+  align-self: flex-start;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: color 140ms ease, background 140ms ease;
+}
+
+.rail-close:hover { color: var(--text); background: rgba(255, 255, 255, 0.1); }
+
+.rail-progress { margin-top: 14px; }
+
+.rail-seek {
+  width: 100%;
+  height: 18px;
+  accent-color: var(--green);
+  cursor: pointer;
+}
+
+.rail-seek[disabled] { opacity: 0.4; cursor: default; }
+
+.rail-times {
+  display: flex;
+  justify-content: space-between;
+  margin-top: -2px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.rail-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 10px;
+}
+
+.rail-btn {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--hairline);
+  border-radius: 50%;
+  cursor: pointer;
+  transition: background 140ms ease, transform 120ms ease;
+}
+
+.rail-btn:hover { background: rgba(255, 255, 255, 0.12); transform: scale(1.04); }
+
+.rail-btn[disabled] { opacity: 0.35; cursor: default; transform: none; }
+
+.rail-play {
+  width: 46px;
+  height: 46px;
+  color: #04170b;
+  background: var(--green);
+  border: 0;
+}
+
+.rail-play:hover { background: var(--green-hover); }
 
 .rail-title {
   margin: 0;
