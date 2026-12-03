@@ -5,7 +5,7 @@
 **Linkgo** is a small local web app for downloading music and video from links you paste.
 
 - Spotify links (`open.spotify.com/...`) are resolved by **spotDL**, which finds the track on YouTube and writes the tags, cover art and lyrics.
-- Every other link (YouTube, SoundCloud, TikTok, Instagram, …) is fetched with **yt-dlp**.
+- Every other link (YouTube, SoundCloud, TikTok, Instagram, …) or whatever you think of which has audio or  video .
 - Downloads land in `~/Music`, where Linkgo shows them as a library you can play, rename in place and open in Finder. Existing files can be imported from `~/Downloads`, and audio captured from a browser tab can be saved as a tagged mp3.
 
 The app runs entirely on your machine and only listens on `127.0.0.1:8791` — nothing is uploaded anywhere and there is no account.
