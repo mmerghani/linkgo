@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+
+{#
+  Link previews. Material renders none of these by default, so a shared docs link used to fall
+  back to a bare URL with no picture. One card is shared by every page; the title and
+  description follow the page so search results and chats say which page it is.
+  The card itself is docs/images/docs-card.png, made from docs/images/linkgo-app.png.
+#}
+{% block extrahead %}
+  {{ super() }}
+  {%- if page and page.is_homepage %}
+    {%- set social_title = config.site_name ~ " — a local music and video library" %}
+  {%- elif page and page.title and config.site_name in page.title %}
+    {%- set social_title = page.title %}
+  {%- elif page and page.title %}
+    {%- set social_title = page.title ~ " – " ~ config.site_name %}
+  {%- else %}
+    {%- set social_title = config.site_name %}
+  {%- endif %}
+  {%- if page and page.meta and page.meta.description %}
+    {%- set social_description = page.meta.description %}
+  {%- else %}
+    {%- set social_description = config.site_description %}
+  {%- endif %}
+  {%- set social_image = config.site_url ~ "images/docs-card.png" %}
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="{{ config.site_name }}">
+  <meta property="og:title" content="{{ social_title }}">
+  <meta property="og:description" content="{{ social_description }}">
+  {%- if page and page.canonical_url %}
+  <meta property="og:url" content="{{ page.canonical_url }}">
+  {%- endif %}
+  <meta property="og:image" content="{{ social_image }}">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The Linkgo page: paste a Spotify, YouTube or other link, pick a folder, and the file lands in a local library with synced lyrics and a player.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{ social_title }}">
+  <meta name="twitter:description" content="{{ social_description }}">
+  <meta name="twitter:image" content="{{ social_image }}">
+{%- endblock %}
