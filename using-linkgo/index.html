@@ -2993,6 +2993,11 @@ no tags and no place in playlists or the queue. HLS plays natively where the bro
 first time a stream needs it, which means those lists need a connection to that CDN as well. The list
 itself is fetched by the local server over http or https only, so a playlist behind a login or a
 required header is out of scope.</p>
+<p>When an address does not work the tab says which kind of failure it was, because the fix differs: an
+<strong>HTTP 404</strong> means the list has moved or been taken down, <strong>that playlist is empty</strong> means the file is
+there but holds no channels, <strong>returned a web page</strong> means the address is not a playlist at all, and
+an <strong>unverified certificate</strong> means the server does not send the certificate chain it needs — Linkgo
+stops there rather than skip the check.</p>
 <h2 id="lyrics">Lyrics<a class="headerlink" href="#lyrics" title="Permanent link">¤</a></h2>
 <p>While a track plays, the lines button in the player looks the song up on <a href="https://lrclib.net">LRCLIB</a>, a
 free, keyless lyrics database, and opens a sheet above the player, headed by the title and artist of
