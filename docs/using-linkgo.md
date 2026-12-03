@@ -147,7 +147,9 @@ other two tabs; nothing about the library changes or is rebuilt.
 
 **My channels** is where your own picks live. The star on any card keeps that channel; choose
 **Favourites** in the rail to see them, and the tab shows My channels in place of the grid, with your
-channels and nothing else — the grid is not repeated beside them. They are kept by the stream's
+channels and nothing else — the grid is not repeated beside them, and while an **All lists** search is
+running My channels steps aside so the results are never shown twice; both come back exactly as they
+were when the search ends. They are kept by the stream's
 address, not by the list, so loading another list — or loading the same one again after it has changed
 upstream — leaves them exactly where they were. **Edit** turns the row into your
 list: each channel gets a name field, arrows to move it up or down, and a **×** to remove it. A name

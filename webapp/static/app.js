@@ -2900,8 +2900,12 @@ function streamRelayed(channel) {
 
 function renderChannels() {
   const current = state.playing && state.playing.streaming ? state.playing.path : "";
-  // The Favourites view draws My channels itself; the grid would only repeat it.
-  channelsList.hidden = state.channelFavOnly && state.favorites.length > 0 && !searchAllActive();
+  // One of the two is on screen: My channels for the Favourites view, the grid
+  // otherwise — and a search of all lists is a grid view, so My channels steps
+  // aside for it and comes back when the search ends.
+  const favouritesView = state.channelFavOnly && state.favorites.length > 0 && !searchAllActive();
+  channelsFavs.hidden = !favouritesView;
+  channelsList.hidden = favouritesView;
   const rows = visibleChannelRows();
   if (!rows.length) {
     const empty = searchAllActive()
@@ -3238,7 +3242,8 @@ function favoriteChannel(row) {
 function renderFavorites() {
   const count = state.favorites.length;
   channelsFavs.hidden = !state.channelFavOnly || count === 0 || searchAllActive();
-  if (!count || !state.channelFavOnly || searchAllActive()) {
+  // Hidden during a search, but still drawn: the row comes back exactly as it was.
+  if (!count || !state.channelFavOnly) {
     channelsFavList.innerHTML = "";
     channelsFavsNote.textContent = "";
     return;
@@ -3570,6 +3575,8 @@ channelsScope.addEventListener("click", () => {
     renderFavorites();
     return;
   }
+  // Hide My channels before the lists are read, so the two never share the screen.
+  renderChannels();
   if (state.channelAllLists) runAllListSearch();
 });
 
@@ -3577,6 +3584,7 @@ channelsFilter.addEventListener("input", () => {
   state.channelFilter = channelsFilter.value;
   if (state.channelAllLists) {
     renderChannels();
+    renderFavorites();
     clearTimeout(channelSearchTimer);
     channelSearchTimer = setTimeout(runAllListSearch, 220);
     return;
