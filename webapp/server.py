@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import http.client
 import json
 import mimetypes
 import os
@@ -28,6 +29,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -64,7 +66,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "74"
+UI_VERSION = "75"
 
 
 # --------------------------------------------------------------------------- #
@@ -1095,7 +1097,8 @@ def _clean_stream_headers(raw: object) -> Dict[str, str]:
 
 def _header_token(headers: Dict[str, str]) -> str:
     """A channel's headers, carried in the relay URL rather than in a server map,
-    so a relayed segment still knows them after a restart."""
+    so every segment a stream asks for carries them without the page holding
+    server state of its own."""
     blob = json.dumps(headers, ensure_ascii=False, sort_keys=True).encode("utf-8")
     return base64.urlsafe_b64encode(blob).decode("ascii").rstrip("=")
 
@@ -1108,6 +1111,46 @@ def _headers_from_token(token: str) -> Dict[str, str]:
         return _clean_stream_headers(json.loads(blob))
     except (ValueError, TypeError, UnicodeDecodeError):
         return {}
+
+
+# What may be fetched on the page's behalf: only addresses a playlist Linkgo
+# read actually named. The page names the address in the relay URL, so without
+# this anything that got a script into the page could point this Mac at its own
+# admin ports or at devices on the network. Rows are admitted when a list is
+# read, and whatever a playlist names — child playlists, segments, init sections,
+# keys — when it is rewritten for the page, so a live stream stays playable as
+# its playlist rolls forward.
+
+STREAM_ALLOWED_MAX = 200_000
+STREAM_ALLOWED: "OrderedDict[str, None]" = OrderedDict()
+STREAM_ALLOWED_LOCK = threading.Lock()
+
+
+def _stream_key(link: str) -> str:
+    """How an address is remembered: a fragment never reaches a server."""
+    return urllib.parse.urldefrag(link)[0].strip()
+
+
+def _allow_stream(link: str) -> None:
+    key = _stream_key(link)
+    if not key.startswith(("http://", "https://")):
+        return
+    with STREAM_ALLOWED_LOCK:
+        STREAM_ALLOWED[key] = None
+        STREAM_ALLOWED.move_to_end(key)
+        # A live playlist names a fresh segment every few seconds, so drop the
+        # least recently used addresses instead of growing without a ceiling.
+        while len(STREAM_ALLOWED) > STREAM_ALLOWED_MAX:
+            STREAM_ALLOWED.popitem(last=False)
+
+
+def _stream_allowed(link: str) -> bool:
+    key = _stream_key(link)
+    with STREAM_ALLOWED_LOCK:
+        if key not in STREAM_ALLOWED:
+            return False
+        STREAM_ALLOWED.move_to_end(key)
+        return True
 
 
 def _split_extinf(line: str) -> tuple[str, str]:
@@ -1281,6 +1324,9 @@ def channels(payload: ChannelRequest) -> dict:
     """
     link = payload.url.strip()
     rows, truncated = _read_channels(link)
+    # Reading the list is what makes its streams fetchable from here.
+    for row in rows:
+        _allow_stream(row["url"])
     return {"url": link, "count": len(rows), "truncated": truncated, "channels": rows}
 
 
@@ -1305,8 +1351,10 @@ def _stream_answers(url: str, headers: Optional[Dict[str, str]] = None) -> bool:
     where the playlist should be. Cheap enough to run over a whole list.
 
     The headers are the ones the channel's own list asked for, because a stream
-    that refuses a bare request is exactly the kind the relay can still play."""
-    if not url.startswith(("http://", "https://")):
+    that refuses a bare request is exactly the kind the relay can still play.
+    Only addresses a list has named are checked, so the page cannot use the
+    check to reach anything it likes."""
+    if not url.startswith(("http://", "https://")) or not _stream_allowed(url):
         return False
     outgoing = {"User-Agent": STREAM_UA, "Accept": "*/*"}
     outgoing.update(headers or {})
@@ -1314,7 +1362,8 @@ def _stream_answers(url: str, headers: Optional[Dict[str, str]] = None) -> bool:
     try:
         with urllib.request.urlopen(request, timeout=PROBE_TIMEOUT) as response:
             head = response.read(2048)
-    except (urllib.error.URLError, OSError, ValueError):
+    # A live stream that cuts off mid-chunk is a stream to skip, not a check to fail.
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError):
         return False
     return head.lstrip()[:1] != b"<"
 
@@ -1360,6 +1409,7 @@ URI_ATTR = re.compile(r'URI="([^"]*)"')
 
 
 def _relayed_link(link: str, token: str) -> str:
+    _allow_stream(link)
     path = "/api/channels/stream?u=" + urllib.parse.quote(link, safe="")
     return path + ("&h=" + urllib.parse.quote(token, safe="") if token else "")
 
@@ -1393,10 +1443,18 @@ def channel_stream(request: Request) -> Response:
     browser is not allowed to fetch directly playable through hls.js. The `h`
     token carries the headers the channel's list asked for; nothing else is
     forwarded, and the caller cannot name its own headers.
+
+    The address must be one a playlist Linkgo read named, here or in a playlist
+    it served: the page can ask for a stream, never for a host of its choosing.
     """
     target = (request.query_params.get("u") or "").strip()
     if urllib.parse.urlsplit(target).scheme not in ("http", "https"):
         raise HTTPException(status_code=400, detail="Only http(s) streams can be relayed.")
+    if not _stream_allowed(target):
+        raise HTTPException(
+            status_code=403,
+            detail="That address did not come from a playlist Linkgo has read.",
+        )
     token = request.query_params.get("h") or ""
     headers = {"User-Agent": STREAM_UA, "Accept": "*/*"}
     headers.update(_headers_from_token(token))

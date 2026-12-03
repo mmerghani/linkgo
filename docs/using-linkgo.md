@@ -145,6 +145,12 @@ stream never has to be reachable from the page itself. Only `User-Agent`, `Refer
 forwarded, other headers a list asks for are ignored, and every address is still fetched by this Mac
 on the connection you already have.
 
+The relay fetches only addresses a playlist actually named: the channels of a list you loaded, and
+whatever a playlist it served points at — child playlists, segments, init sections and keys. The page
+cannot hand it an address of its own choosing, so a script that found its way into the page could not
+use it to reach this Mac's own services or a device on your network. The list itself is trusted for
+what it lists, of course: a stream address is fetched because the playlist said so.
+
 Channels die, so **Check streams** asks every stream in the current view for its first bytes: from
 this Mac, so it sees the same network, DNS and region limits you do, and with the headers the
 channel's own list asked for. For HLS the page asks as well, because `hls.js` has to fetch the

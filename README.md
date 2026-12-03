@@ -72,7 +72,8 @@ video that carries no artwork shows a frame from the clip instead of a grey plac
   downloaded and nothing joins the library. **Check streams** marks the ones that no longer answer
   (**Hide dead** removes them), and HLS plays through `hls.js`, fetched once, except in Safari. Channels
   that ask for their own `User-Agent` or `Referer` in `#EXTVLCOPT` — or that refuse the browser but
-  answer the server — play through the local relay, marked **via relay** on the row.
+  answer the server — play through the local relay, marked **via relay** on the row. The relay only
+  fetches addresses a playlist it read actually named.
 - Choose which folders under `~/Music` count as the library (Music.app keeps its own copies in
   `~/Music/Music/Media.localized`), and find duplicates — identical files or the same title and length
   — to clear out with a move to the Trash.
