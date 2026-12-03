@@ -2737,6 +2737,8 @@ function streamRelayed(channel) {
 
 function renderChannels() {
   const current = state.playing && state.playing.streaming ? state.playing.path : "";
+  // The Favourites view draws My channels itself; the grid would only repeat it.
+  channelsList.hidden = state.channelFavOnly && state.favorites.length > 0;
   let rows = state.channels.filter(channelMatches);
   if (state.channelHideDead) rows = rows.filter((channel) => !channelIsDead(channel));
   if (!rows.length) {
@@ -3054,29 +3056,37 @@ function favoriteChannel(row) {
   };
 }
 
-/* My channels: the same cards when browsing, editable rows while editing. */
+/* My channels: the same cards when browsing, editable rows while editing.
+   It belongs to the Favourites view, so it is only drawn while that is chosen. */
 function renderFavorites() {
   const count = state.favorites.length;
-  channelsFavs.hidden = count === 0;
-  if (!count) {
+  channelsFavs.hidden = !state.channelFavOnly || count === 0;
+  if (!count || !state.channelFavOnly) {
     channelsFavList.innerHTML = "";
     channelsFavsNote.textContent = "";
     return;
   }
+  const query = state.channelFilter.trim().toLowerCase();
+  const shown = state.favorites.filter(
+    (row) =>
+      !query ||
+      row.name.toLowerCase().includes(query) ||
+      (row.group || "").toLowerCase().includes(query)
+  );
   channelsFavsEdit.textContent = state.favEditing ? "Done" : "Edit";
   channelsFavsEdit.setAttribute("aria-pressed", String(state.favEditing));
   channelsFavsNote.textContent = state.favEditing
     ? "Your name, your order — the stream and the list stay as they are."
-    : `${count} kept · they stay when you load a list again`;
+    : `${shown.length === count ? count : `${shown.length} of ${count}`} kept · they stay when you load a list again`;
   if (state.favEditing) {
     channelsFavList.className = "ch-fav-list is-editing";
-    channelsFavList.innerHTML = state.favorites
+    channelsFavList.innerHTML = shown
       .map(
         (row, index) => `
       <li class="ch-fav-row">
         <span class="ch-fav-order">
           <button class="ch-fav-move" type="button" data-move="up" data-id="${row.id}" aria-label="Move ${escapeHtml(row.name)} up"${index === 0 ? " disabled" : ""}>↑</button>
-          <button class="ch-fav-move" type="button" data-move="down" data-id="${row.id}" aria-label="Move ${escapeHtml(row.name)} down"${index === count - 1 ? " disabled" : ""}>↓</button>
+          <button class="ch-fav-move" type="button" data-move="down" data-id="${row.id}" aria-label="Move ${escapeHtml(row.name)} down"${index === shown.length - 1 ? " disabled" : ""}>↓</button>
         </span>
         ${
           row.logo
@@ -3092,7 +3102,7 @@ function renderFavorites() {
     return;
   }
   channelsFavList.className = "ch-fav-list";
-  channelsFavList.innerHTML = state.favorites
+  channelsFavList.innerHTML = shown
     .map(
       (row) => `
       <li class="ch-card">
@@ -3244,6 +3254,7 @@ channelsForm.addEventListener("submit", (event) => {
 channelsFilter.addEventListener("input", () => {
   state.channelFilter = channelsFilter.value;
   renderChannels();
+  renderFavorites();
 });
 
 channelsGroups.addEventListener("click", (event) => {
@@ -3252,6 +3263,7 @@ channelsGroups.addEventListener("click", (event) => {
   state.channelFavOnly = row.dataset.fav === "1";
   state.channelGroup = state.channelFavOnly ? "" : decodeURIComponent(row.dataset.group || "");
   paintChannelGroups();
+  renderFavorites();
   renderChannels();
 });
 
@@ -3516,6 +3528,20 @@ document.addEventListener("visibilitychange", () => {
 });
 
 /* -------------------------------------------------------------------- boot */
+
+/* The tab row sticks under the masthead, so it stays put while the page scrolls.
+   The masthead can wrap on a narrow window, so its real height is measured. */
+function paintMastheadHeight() {
+  const masthead = document.querySelector(".masthead");
+  if (!masthead) return;
+  document.documentElement.style.setProperty(
+    "--masthead-h",
+    `${Math.round(masthead.getBoundingClientRect().height)}px`
+  );
+}
+
+paintMastheadHeight();
+window.addEventListener("resize", paintMastheadHeight);
 
 async function boot() {
   try {

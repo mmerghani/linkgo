@@ -375,11 +375,18 @@ textarea#links:focus {
 
 /* Paste a Link / Record a Tab switch */
 
+/* The tab row stays under the masthead while the page scrolls: the three tabs
+   are how you leave a tab, so they should never be somewhere above the fold.
+   --masthead-h is measured in app.js, because the bar wraps on a narrow window. */
 .surface-tabs {
+  position: sticky;
+  top: var(--masthead-h, 72px);
+  z-index: 20;
   display: flex;
   gap: 22px;
   margin: 0 0 20px;
   border-bottom: 1px solid var(--hairline);
+  background: #1b1b1b;
 }
 
 .surface-tab {
@@ -2328,6 +2335,8 @@ body.channels-mode .readout-actions .ghost:not(#quit) { display: none; }
 .ch-toggle input { accent-color: var(--green); margin: 0; }
 
 /* a grid of cards: logo, name, group, and what the last check said */
+.ch-list[hidden] { display: none; }
+
 .ch-list {
   list-style: none;
   margin: 0;
