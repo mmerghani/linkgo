@@ -98,9 +98,11 @@ track, its name and how many tracks (and minutes) it holds; click it to unfold t
 laid out like library rows — art, title, artist, length — and click any of them to play the list from
 that point.
 
-The actions sit quietly on the row: a play and a trash button appear over a playlist when you hover
-it (or tab to it), the same for removing a single track. **Delete** removes the list itself and leaves
-every file in the library.
+The actions sit quietly on the row: play, download and trash buttons appear over a playlist when you
+hover it (or tab to it), the same for removing a single track. **Download** writes the list into
+`~/Music` as `<name>.m3u8` — the same plain playlist file spotDL's `--m3u` writes — so VLC, IINA or
+any player that reads `.m3u` can play the list without Linkgo; it holds the files' paths, not copies.
+**Delete** removes the list itself and leaves every file in the library.
 
 The **+** button on a library row drops a small menu right under the row — it does not cover the
 library — listing your playlists with how many tracks each holds. Pick one to add the track, or type a

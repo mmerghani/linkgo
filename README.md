@@ -64,7 +64,8 @@ video that carries no artwork shows a frame from the clip instead of a grey plac
   a different master, and the offset is remembered per file.
 - **Play next** on a row parks that track after the one playing; the list button in the bar shows what
   is lined up. Playlists keep their own order in `~/Library/Application Support/Linkgo/playlists.json`
-  and play through as a set, so next/previous and repeat follow the list, not the whole library.
+  and play through as a set, so next/previous and repeat follow the list, not the whole library, and
+  each one saves into `~/Music` as an `.m3u8` for VLC or any player that reads playlists.
 - Choose which folders under `~/Music` count as the library (Music.app keeps its own copies in
   `~/Music/Music/Media.localized`), and find duplicates — identical files or the same title and length
   — to clear out with a move to the Trash.

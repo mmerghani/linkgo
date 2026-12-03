@@ -107,6 +107,7 @@ const PENCIL_ICON =
 const NOTE_ICON = "M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z";
 const TRASH_ICON =
   "M9 3h6l1 2h4v2H4V5h4l1-2zM6 9h12v10.5A1.5 1.5 0 0 1 16.5 21h-9A1.5 1.5 0 0 1 6 19.5V9z";
+const M3U_ICON = "M12 3v10.2l3.6-3.6 1.4 1.4-6 6-6-6 1.4-1.4L10 13.2V3zM5 19h14v2H5z";
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -1034,6 +1035,9 @@ function playlistCard(row) {
             <button class="pl-icon pl-play" type="button" data-id="${row.id}" aria-label="Play ${escapeHtml(row.name)}" title="Play playlist">
               <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="${PLAY_ICON}" fill="currentColor"/></svg>
             </button>
+            <button class="pl-icon pl-export" type="button" data-id="${row.id}" aria-label="Save ${escapeHtml(row.name)} as an .m3u playlist" title="Save as .m3u">
+              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="${M3U_ICON}" fill="currentColor"/></svg>
+            </button>
             <button class="pl-icon pl-delete" type="button" data-id="${row.id}" aria-label="Delete ${escapeHtml(row.name)}" title="Delete playlist">
               <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="${TRASH_ICON}" fill="currentColor"/></svg>
             </button>
@@ -1175,6 +1179,14 @@ playlistsList.addEventListener("click", async (event) => {
       if (!response.ok) throw new Error(data.detail || "Could not remove that track.");
       rememberPlaylist(data.playlist);
       renderPlaylistsList();
+      return;
+    }
+
+    if (target.closest(".pl-export")) {
+      const response = await fetch(`/api/playlists/${row.id}/m3u`, { method: "POST" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || "Could not save that playlist.");
+      flash(`Saved “${data.path}” in your Music folder — open it in VLC, IINA or any player.`, false);
       return;
     }
 

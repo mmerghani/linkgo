@@ -61,7 +61,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "62"
+UI_VERSION = "63"
 
 
 # --------------------------------------------------------------------------- #
@@ -1014,6 +1014,42 @@ def delete_playlist(playlist_id: str) -> dict:
         _playlist(rows, playlist_id)
         save_playlists([row for row in rows if row["id"] != playlist_id])
     return {"ok": True}
+
+
+def _m3u_name(name: str) -> str:
+    """A playlist name that works as a file name: no separators, no trailing dots."""
+    cleaned = re.sub(r"[\\/:*?\"<>|\x00-\x1f]", " ", name)
+    return (re.sub(r"\s+", " ", cleaned).strip(" .") or "Playlist")[:80]
+
+
+@app.post("/api/playlists/{playlist_id}/m3u")
+def export_playlist(playlist_id: str) -> dict:
+    """Write the playlist into the music folder as an .m3u8 — the same shape spotDL's
+    --m3u writes — so VLC, IINA or any player that reads playlists can open it."""
+    with PLAYLISTS_LOCK:
+        rows = load_playlists()
+        row = _playlist(rows, playlist_id)
+    paths = _library_paths(row["paths"])
+    if not paths:
+        raise HTTPException(status_code=400, detail="That playlist has no tracks to export.")
+
+    songs = {item["path"]: item for item in scan_library()}
+    root = MUSIC_ROOT.resolve()
+    lines = ["#EXTM3U"]
+    for rel in paths:
+        song = songs.get(rel, {})
+        artist = song.get("artist") or "Unknown artist"
+        title = song.get("title") or Path(rel).stem
+        seconds = int(round(song.get("duration") or 0))
+        lines.append(f"#EXTINF:{seconds if seconds > 0 else -1},{artist} - {title}")
+        lines.append(str(root / rel))
+
+    name = f"{_m3u_name(row['name'])}.m3u8"
+    target = root / name
+    temp = target.with_name(f"{name}.tmp")
+    temp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    temp.replace(target)
+    return {"ok": True, "path": name, "count": len(paths)}
 
 
 def _file_digest(path: Path, chunk: int = 1 << 20) -> Optional[str]:
