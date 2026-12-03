@@ -131,6 +131,17 @@ panels that belong to it and the buttons that act on it — **Import from Downlo
 come back exactly as they were, with their filters, selection and scroll where you left them, on the
 other two tabs; nothing about the library changes or is rebuilt.
 
+**My channels** is where your own picks live. The star on any card keeps that channel in a **My
+channels** row above the grid, and the **Favourites** row in the rail shows only those. They are kept
+by the stream's address, not by the list, so loading another list — or loading the same one again
+after it has changed upstream — leaves them exactly where they were. **Edit** turns the row into your
+list: each channel gets a name field, arrows to move it up or down, and a **×** to remove it. A name
+you type is a label and nothing else: the address, the headers the stream needs and the list it came
+from are never touched, so a renamed channel plays, checks and relays exactly like the original, and
+changing your mind about the name costs nothing. Favourites live in
+`~/Library/Application Support/Linkgo/favorites.json`; reading them also lets their addresses through
+the relay, so a favourite still plays after a restart without loading its list first.
+
 Lists can be kept: give one a name and press **Save list**, and it appears under **Saved lists** in the
 rail from then on. Click one to load that list again, or the **×** on the row to forget the entry (the
 list itself belongs to whoever publishes it, so nothing is lost). Saved lists live in

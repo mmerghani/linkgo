@@ -2405,3 +2405,113 @@ body.channels-mode .readout-actions .ghost:not(#quit) { display: none; }
   .ch-rail { position: static; }
   .ch-tools input[type="search"] { width: 100%; }
 }
+
+/* My channels: kept cards above the grid, editable rows while editing */
+.ch-favs { margin: 0 0 20px; }
+.ch-favs[hidden] { display: none; }
+
+.ch-favs-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0 0 10px;
+}
+
+.ch-favs-head h2 { font-size: 1.05rem; font-weight: 700; margin: 0; }
+.ch-favs-note { font-size: 12.5px; color: var(--muted); flex: 1; min-width: 12ch; }
+.ch-favs-head .ghost { font-size: 12.5px; padding: 6px 12px; }
+
+.ch-fav-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+}
+
+.ch-fav-list.is-editing { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+
+/* the star sits on the card, not inside its play button */
+.ch-card { position: relative; }
+.ch-card .ch-row { padding-right: 42px; }
+
+.ch-star {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.ch-card:hover .ch-star,
+.ch-star:focus-visible { opacity: 1; color: var(--muted-strong); background: rgba(255, 255, 255, 0.06); }
+.ch-star.is-on { color: var(--green); opacity: 1; }
+.ch-star.is-on:hover { color: var(--green-hover); }
+
+.ch-fav-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 10px;
+}
+
+.ch-fav-row:hover { background: var(--card); }
+.ch-fav-order { display: flex; flex-direction: column; gap: 1px; }
+
+.ch-fav-move {
+  font: inherit;
+  font-size: 11px;
+  line-height: 1;
+  width: 20px;
+  height: 16px;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.ch-fav-move:hover { color: var(--text); background: rgba(255, 255, 255, 0.08); }
+.ch-fav-move:disabled { opacity: 0.3; cursor: default; }
+
+.ch-fav-name {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-sm);
+  padding: 7px 10px;
+}
+
+.ch-fav-name:focus-visible { outline: none; border-color: var(--hairline-strong); }
+.ch-fav-group { font-size: 12px; color: var(--muted); white-space: nowrap; }
+
+.ch-fav-remove {
+  font: inherit;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: var(--r-sm);
+  padding: 6px 8px;
+  cursor: pointer;
+}
+
+.ch-fav-remove:hover { color: var(--text); background: rgba(255, 255, 255, 0.08); }

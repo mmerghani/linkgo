@@ -67,7 +67,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "77"
+UI_VERSION = "78"
 
 
 # --------------------------------------------------------------------------- #
@@ -1683,6 +1683,153 @@ def delete_channel_list(list_id: str) -> dict:
             raise HTTPException(status_code=404, detail="That saved list is gone.")
         save_channel_lists([row for row in rows if row["id"] != list_id])
     return {"ok": True}
+
+
+# Favourites: the channels you keep, in the order you keep them.
+#
+# A favourite is a note about a channel, not a copy of it. The stream address is
+# the one the list gave, the headers token is what the relay needs to play it,
+# and the name is only a label: renaming a favourite writes nothing but the
+# label, so the stream, the list and every check behave exactly as before.
+
+FAVORITES_PATH = CHANNELS_PATH.with_name("favorites.json")
+FAVORITES_MAX = 500
+
+
+class FavoriteCreate(BaseModel):
+    url: str
+    name: str = ""
+    group: str = ""
+    logo: str = ""
+    h: str = ""
+
+
+class FavoriteRename(BaseModel):
+    name: str
+
+
+class FavoriteOrder(BaseModel):
+    ids: List[str] = []
+
+
+def load_favorites() -> List[dict]:
+    try:
+        data = json.loads(FAVORITES_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    rows = data.get("favorites") if isinstance(data, dict) else None
+    if not isinstance(rows, list):
+        return []
+    clean: List[dict] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        url = str(row.get("url") or "").strip()
+        fav_id = str(row.get("id") or "").strip()
+        if not fav_id or not url.startswith(("http://", "https://")):
+            continue
+        clean.append(
+            {
+                "id": fav_id,
+                "url": url,
+                "name": str(row.get("name") or "").strip()[:80],
+                "group": str(row.get("group") or "").strip()[:80],
+                "logo": str(row.get("logo") or "").strip()[:400],
+                "h": str(row.get("h") or "").strip()[:2000],
+            }
+        )
+    return clean[:FAVORITES_MAX]
+
+
+def save_favorites(rows: List[dict]) -> None:
+    FAVORITES_PATH.parent.mkdir(parents=True, exist_ok=True)
+    temp = FAVORITES_PATH.with_name("favorites.tmp")
+    temp.write_text(json.dumps({"favorites": rows}, indent=2, ensure_ascii=False), encoding="utf-8")
+    temp.replace(FAVORITES_PATH)
+
+
+@app.get("/api/channels/favorites")
+def channel_favorites() -> dict:
+    """Your channels, in your order.
+
+    Reading them also admits their addresses to the relay: each one came from a
+    list you loaded, and you asked for it to be kept, so a favourite still plays
+    through the relay after a restart without reading that list again.
+    """
+    with CHANNELS_LOCK:
+        rows = load_favorites()
+    for row in rows:
+        _allow_stream(row["url"])
+    return {"favorites": rows}
+
+
+@app.post("/api/channels/favorites")
+def add_channel_favorite(payload: FavoriteCreate) -> dict:
+    url = payload.url.strip()
+    if not url.startswith(("http://", "https://")):
+        raise HTTPException(status_code=400, detail="A favourite has to be a web stream.")
+    _allow_stream(url)
+    with CHANNELS_LOCK:
+        rows = load_favorites()
+        for row in rows:
+            if row["url"] == url:
+                return {"favorites": rows, "favorite": row}
+        if len(rows) >= FAVORITES_MAX:
+            raise HTTPException(
+                status_code=400, detail=f"{FAVORITES_MAX} favourites is the limit."
+            )
+        row = {
+            "id": uuid.uuid4().hex[:10],
+            "url": url,
+            "name": payload.name.strip()[:80] or url,
+            "group": payload.group.strip()[:80],
+            "logo": payload.logo.strip()[:400],
+            "h": payload.h.strip()[:2000],
+        }
+        rows.append(row)
+        save_favorites(rows)
+    return {"favorites": rows, "favorite": row}
+
+
+@app.patch("/api/channels/favorites/{fav_id}")
+def rename_channel_favorite(fav_id: str, payload: FavoriteRename) -> dict:
+    """Change the label only: the address, headers and group stay as they were."""
+    name = payload.name.strip()[:80]
+    with CHANNELS_LOCK:
+        rows = load_favorites()
+        row = next((item for item in rows if item["id"] == fav_id), None)
+        if row is None:
+            raise HTTPException(status_code=404, detail="That favourite is gone.")
+        if not name:
+            raise HTTPException(
+                status_code=400, detail="A favourite needs a name — remove it instead."
+            )
+        row["name"] = name
+        save_favorites(rows)
+    return {"favorites": rows, "favorite": row}
+
+
+@app.post("/api/channels/favorites/order")
+def order_channel_favorites(payload: FavoriteOrder) -> dict:
+    """Keep the order the page was given; ids it does not know are ignored."""
+    with CHANNELS_LOCK:
+        rows = load_favorites()
+        by_id = {row["id"]: row for row in rows}
+        ordered = [by_id[fav_id] for fav_id in payload.ids if fav_id in by_id]
+        ordered += [row for row in rows if row["id"] not in {item["id"] for item in ordered}]
+        save_favorites(ordered)
+    return {"favorites": ordered}
+
+
+@app.delete("/api/channels/favorites/{fav_id}")
+def delete_channel_favorite(fav_id: str) -> dict:
+    with CHANNELS_LOCK:
+        rows = load_favorites()
+        if not any(row["id"] == fav_id for row in rows):
+            raise HTTPException(status_code=404, detail="That favourite is gone.")
+        rows = [row for row in rows if row["id"] != fav_id]
+        save_favorites(rows)
+    return {"favorites": rows}
 
 
 def _file_digest(path: Path, chunk: int = 1 << 20) -> Optional[str]:

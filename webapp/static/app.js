@@ -29,6 +29,9 @@ const state = {
   channelWhy: {}, // stream url -> why the last check got no answer ("host not found"…)
   channelHideDead: false,
   channelChecking: false,
+  favorites: [], // your channels, in your order: {id, url, name, group, logo, h}
+  channelFavOnly: false,
+  favEditing: false,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -112,6 +115,10 @@ const channelsFilter = $("channels-filter");
 const channelsGroups = $("channels-groups");
 const channelsHeading = $("channels-heading");
 const channelsSaved = $("channels-saved");
+const channelsFavs = $("channels-favs");
+const channelsFavList = $("channels-fav-list");
+const channelsFavsEdit = $("channels-favs-edit");
+const channelsFavsNote = $("channels-favs-note");
 const channelsName = $("channels-name");
 const channelsSave = $("channels-save");
 const channelsCheck = $("channels-check");
@@ -2686,13 +2693,25 @@ function playChannel(channel) {
   attachStream(channel);
 }
 
+/* Your name for a channel, when you gave it one; the list's name otherwise. */
+function favoriteFor(url) {
+  return state.favorites.find((row) => row.url === url) || null;
+}
+
+function favoriteLabel(channel) {
+  const fav = favoriteFor(channel.url);
+  return fav && fav.name ? fav.name : channel.name;
+}
+
 function channelMatches(channel) {
+  if (state.channelFavOnly && !favoriteFor(channel.url)) return false;
   const groups = channel.groups || [];
   if (state.channelGroup && !groups.includes(state.channelGroup)) return false;
   const query = state.channelFilter.trim().toLowerCase();
   if (!query) return true;
   return (
     channel.name.toLowerCase().includes(query) ||
+    favoriteLabel(channel).toLowerCase().includes(query) ||
     groups.some((group) => group.toLowerCase().includes(query))
   );
 }
@@ -2721,13 +2740,14 @@ function renderChannels() {
   let rows = state.channels.filter(channelMatches);
   if (state.channelHideDead) rows = rows.filter((channel) => !channelIsDead(channel));
   if (!rows.length) {
-    channelsList.innerHTML = `<li class="ch-empty">${
-      state.channels.length
-        ? state.channelHideDead
-          ? "No live channel matches that filter."
-          : "No channel matches that filter."
-        : "No list loaded yet."
-    }</li>`;
+    const empty = !state.channels.length
+      ? "No list loaded yet."
+      : state.channelFavOnly && !state.favorites.length
+      ? "No favourites yet — star a channel to keep it here."
+      : state.channelHideDead
+      ? "No live channel matches that filter."
+      : "No channel matches that filter.";
+    channelsList.innerHTML = `<li class="ch-empty">${empty}</li>`;
     return;
   }
   // A real list can hold thousands; draw a screenful and let the filter do the rest.
@@ -2738,16 +2758,17 @@ function renderChannels() {
       const relayed = !dead && streamRelayed(channel);
       // A dead row says what went wrong, so "no signal" is not the whole answer.
       const why = dead ? state.channelWhy[channel.url] || "" : "";
+      const kept = favoriteFor(channel.url);
       return `
-      <li>
-        <button class="ch-row${channel.url === current ? " is-playing" : ""}${dead ? " is-dead" : ""}" type="button" data-url="${encodeURIComponent(channel.url)}" aria-label="Play ${escapeHtml(channel.name)}">
+      <li class="ch-card">
+        <button class="ch-row${channel.url === current ? " is-playing" : ""}${dead ? " is-dead" : ""}" type="button" data-url="${encodeURIComponent(channel.url)}" aria-label="Play ${escapeHtml(favoriteLabel(channel))}">
           ${
             channel.logo
               ? `<img class="ch-logo" src="${escapeHtml(channel.logo)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.removeAttribute('src')">`
               : '<span class="ch-logo" aria-hidden="true"></span>'
           }
           <span class="ch-lines">
-            <span class="ch-name">${escapeHtml(channel.name)}</span>
+            <span class="ch-name">${escapeHtml(favoriteLabel(channel))}</span>
             <span class="ch-group">${escapeHtml((channel.groups || []).join(" · ") || "Ungrouped")}</span>
             ${
               dead
@@ -2758,6 +2779,7 @@ function renderChannels() {
             }
           </span>
         </button>
+        ${starButton(channel.url, Boolean(kept), favoriteLabel(channel))}
       </li>`;
     })
     .join("");
@@ -2781,18 +2803,20 @@ function paintChannelGroups() {
     channelsGroups.innerHTML = "";
     return;
   }
-  const rows = [{ value: "", label: "All channels", count: state.channels.length }].concat(
-    groups.map((group) => ({ value: group, label: group, count: counts.get(group) }))
-  );
+  const rows = [
+    { value: "", label: "Favourites", count: state.favorites.length, fav: true },
+    { value: "", label: "All channels", count: state.channels.length, fav: false },
+  ].concat(groups.map((group) => ({ value: group, label: group, count: counts.get(group), fav: false })));
   channelsGroups.innerHTML = rows
-    .map(
-      (row) => `
+    .map((row) => {
+      const on = row.fav ? state.channelFavOnly : !state.channelFavOnly && row.value === state.channelGroup;
+      return `
       <li>
-        <button class="ch-group-row${row.value === state.channelGroup ? " is-on" : ""}" type="button" data-group="${encodeURIComponent(row.value)}">
+        <button class="ch-group-row${on ? " is-on" : ""}" type="button" data-fav="${row.fav ? "1" : ""}" data-group="${encodeURIComponent(row.value)}">
           <span>${escapeHtml(row.label)}</span><span class="ch-count">${row.count.toLocaleString()}</span>
         </button>
-      </li>`
-    )
+      </li>`;
+    })
     .join("");
 }
 
@@ -3012,9 +3036,193 @@ function paintChannelLists() {
     .join("");
 }
 
+/* A star on every card: it keeps the channel in My channels, or takes it out. */
+function starButton(url, on, name) {
+  const label = on ? `Remove ${name} from My channels` : `Keep ${name} in My channels`;
+  return `<button class="ch-star${on ? " is-on" : ""}" type="button" data-star="${encodeURIComponent(url)}" aria-pressed="${on}" title="${on ? "Remove from My channels" : "Keep in My channels"}" aria-label="${escapeHtml(label)}">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 3.6l2.6 5.4 5.9.8-4.3 4.2 1 6-5.2-2.8-5.2 2.8 1-6L3.5 9.8l5.9-.8z" fill="${on ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+        </button>`;
+}
+
+function favoriteChannel(row) {
+  return {
+    url: row.url,
+    name: row.name,
+    groups: row.group ? [row.group] : [],
+    logo: row.logo || "",
+    h: row.h || "",
+  };
+}
+
+/* My channels: the same cards when browsing, editable rows while editing. */
+function renderFavorites() {
+  const count = state.favorites.length;
+  channelsFavs.hidden = count === 0;
+  if (!count) {
+    channelsFavList.innerHTML = "";
+    channelsFavsNote.textContent = "";
+    return;
+  }
+  channelsFavsEdit.textContent = state.favEditing ? "Done" : "Edit";
+  channelsFavsEdit.setAttribute("aria-pressed", String(state.favEditing));
+  channelsFavsNote.textContent = state.favEditing
+    ? "Your name, your order — the stream and the list stay as they are."
+    : `${count} kept · they stay when you load a list again`;
+  if (state.favEditing) {
+    channelsFavList.className = "ch-fav-list is-editing";
+    channelsFavList.innerHTML = state.favorites
+      .map(
+        (row, index) => `
+      <li class="ch-fav-row">
+        <span class="ch-fav-order">
+          <button class="ch-fav-move" type="button" data-move="up" data-id="${row.id}" aria-label="Move ${escapeHtml(row.name)} up"${index === 0 ? " disabled" : ""}>↑</button>
+          <button class="ch-fav-move" type="button" data-move="down" data-id="${row.id}" aria-label="Move ${escapeHtml(row.name)} down"${index === count - 1 ? " disabled" : ""}>↓</button>
+        </span>
+        ${
+          row.logo
+            ? `<img class="ch-logo" src="${escapeHtml(row.logo)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.removeAttribute('src')">`
+            : '<span class="ch-logo" aria-hidden="true"></span>'
+        }
+        <input class="ch-fav-name" type="text" maxlength="80" value="${escapeHtml(row.name)}" data-id="${row.id}" aria-label="Your name for ${escapeHtml(row.name)}">
+        <span class="ch-fav-group">${escapeHtml(row.group || "Favourite")}</span>
+        <button class="ch-fav-remove" type="button" data-id="${row.id}" aria-label="Remove ${escapeHtml(row.name)} from My channels">×</button>
+      </li>`
+      )
+      .join("");
+    return;
+  }
+  channelsFavList.className = "ch-fav-list";
+  channelsFavList.innerHTML = state.favorites
+    .map(
+      (row) => `
+      <li class="ch-card">
+        <button class="ch-row" type="button" data-url="${encodeURIComponent(row.url)}" aria-label="Play ${escapeHtml(row.name)}">
+          ${
+            row.logo
+              ? `<img class="ch-logo" src="${escapeHtml(row.logo)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.removeAttribute('src')">`
+              : '<span class="ch-logo" aria-hidden="true"></span>'
+          }
+          <span class="ch-lines">
+            <span class="ch-name">${escapeHtml(row.name)}</span>
+            <span class="ch-group">${escapeHtml(row.group || "Favourite")}</span>
+          </span>
+        </button>
+        ${starButton(row.url, true, row.name)}
+      </li>`
+    )
+    .join("");
+}
+
+async function fetchFavorites() {
+  try {
+    const response = await fetch("/api/channels/favorites");
+    const data = await response.json().catch(() => ({}));
+    state.favorites = Array.isArray(data.favorites) ? data.favorites : [];
+  } catch (err) {
+    /* keep whatever this session already knows */
+  }
+  renderFavorites();
+  paintChannelGroups();
+  renderChannels();
+}
+
+async function toggleFavorite(channel) {
+  const kept = favoriteFor(channel.url);
+  try {
+    const response = kept
+      ? await fetch(`/api/channels/favorites/${kept.id}`, { method: "DELETE" })
+      : await fetch("/api/channels/favorites", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            url: channel.url,
+            name: favoriteLabel(channel),
+            group: (channel.groups || [])[0] || "",
+            logo: channel.logo || "",
+            h: channel.h || "",
+          }),
+        });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || "Could not change My channels.");
+    state.favorites = Array.isArray(data.favorites) ? data.favorites : state.favorites;
+  } catch (err) {
+    flash(err.message || "Could not change My channels.");
+    return;
+  }
+  renderFavorites();
+  paintChannelGroups();
+  renderChannels();
+}
+
+async function removeFavorite(id) {
+  try {
+    const response = await fetch(`/api/channels/favorites/${id}`, { method: "DELETE" });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || "Could not remove that channel.");
+    state.favorites = Array.isArray(data.favorites) ? data.favorites : [];
+  } catch (err) {
+    flash(err.message || "Could not remove that channel.");
+    return;
+  }
+  renderFavorites();
+  paintChannelGroups();
+  renderChannels();
+}
+
+/* Renaming writes the label and nothing else: the address, the headers and the
+   list it came from are never part of this request. */
+async function renameFavorite(id, value) {
+  const name = value.trim();
+  const row = state.favorites.find((item) => item.id === id);
+  if (!row) return;
+  if (!name || name === row.name) {
+    renderFavorites();
+    return;
+  }
+  try {
+    const response = await fetch(`/api/channels/favorites/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || "Could not rename that channel.");
+    state.favorites = Array.isArray(data.favorites) ? data.favorites : state.favorites;
+  } catch (err) {
+    flash(err.message || "Could not rename that channel.");
+  }
+  renderFavorites();
+  paintChannelGroups();
+  renderChannels();
+}
+
+async function moveFavorite(id, delta) {
+  const from = state.favorites.findIndex((row) => row.id === id);
+  const to = from + delta;
+  if (from < 0 || to < 0 || to >= state.favorites.length) return;
+  const next = state.favorites.slice();
+  const [row] = next.splice(from, 1);
+  next.splice(to, 0, row);
+  state.favorites = next;
+  renderFavorites();
+  try {
+    const response = await fetch("/api/channels/favorites/order", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids: next.map((item) => item.id) }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (response.ok && Array.isArray(data.favorites)) state.favorites = data.favorites;
+  } catch (err) {
+    /* the order holds for this session; the next move tries again */
+  }
+  renderFavorites();
+}
+
 /* The Channels tab reopens on the list used last, read once rather than on every visit. */
 function loadSavedChannels() {
   fetchChannelLists();
+  fetchFavorites();
   const url = savedChannelUrl();
   if (state.channels.length || state.channelLoading || !url) {
     renderChannels();
@@ -3041,7 +3249,8 @@ channelsFilter.addEventListener("input", () => {
 channelsGroups.addEventListener("click", (event) => {
   const row = event.target.closest(".ch-group-row");
   if (!row) return;
-  state.channelGroup = decodeURIComponent(row.dataset.group || "");
+  state.channelFavOnly = row.dataset.fav === "1";
+  state.channelGroup = state.channelFavOnly ? "" : decodeURIComponent(row.dataset.group || "");
   paintChannelGroups();
   renderChannels();
 });
@@ -3053,12 +3262,62 @@ channelsHide.addEventListener("change", () => {
   renderChannels();
 });
 
+channelsFavsEdit.addEventListener("click", () => {
+  state.favEditing = !state.favEditing;
+  renderFavorites();
+});
+
+channelsFavList.addEventListener("click", (event) => {
+  const star = event.target.closest(".ch-star");
+  if (star) {
+    const url = decodeURIComponent(star.dataset.star);
+    const row = state.favorites.find((item) => item.url === url);
+    if (row) removeFavorite(row.id);
+    return;
+  }
+  const move = event.target.closest(".ch-fav-move");
+  if (move) {
+    moveFavorite(move.dataset.id, move.dataset.move === "up" ? -1 : 1);
+    return;
+  }
+  const drop = event.target.closest(".ch-fav-remove");
+  if (drop) {
+    removeFavorite(drop.dataset.id);
+    return;
+  }
+  const play = event.target.closest(".ch-row");
+  if (!play) return;
+  const url = decodeURIComponent(play.dataset.url);
+  const row = state.favorites.find((item) => item.url === url);
+  if (row) playChannel(favoriteChannel(row));
+});
+
+channelsFavList.addEventListener("change", (event) => {
+  const input = event.target.closest(".ch-fav-name");
+  if (input) renameFavorite(input.dataset.id, input.value);
+});
+
+channelsFavList.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter") return;
+  const input = event.target.closest(".ch-fav-name");
+  if (!input) return;
+  event.preventDefault();
+  input.blur();
+});
+
 channelsList.addEventListener("click", (event) => {
+  const star = event.target.closest(".ch-star");
+  if (star) {
+    const url = decodeURIComponent(star.dataset.star);
+    const channel = state.channels.find((entry) => entry.url === url);
+    if (channel) toggleFavorite(channel);
+    return;
+  }
   const button = event.target.closest(".ch-row");
   if (!button) return;
   const url = decodeURIComponent(button.dataset.url);
   const channel = state.channels.find((entry) => entry.url === url);
-  if (channel) playChannel(channel);
+  if (channel) playChannel({ ...channel, name: favoriteLabel(channel) });
 });
 
 channelsSaved.addEventListener("click", async (event) => {

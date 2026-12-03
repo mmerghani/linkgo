@@ -70,7 +70,9 @@ video that carries no artwork shows a frame from the clip instead of a grey plac
   a screen of its own — a rail of saved lists and groups, a grid of cards with names, groups and logos,
   and a search box — and plays the stream in the floating player with LIVE in the clock. While it is
   open the library and its masthead buttons step aside; they come back untouched on the other tabs.
-  Lists can be named and saved in the rail (`channels.json`) and reopened from there. Nothing is
+  Lists can be named and saved in the rail (`channels.json`) and reopened from there. Star any channel
+  to keep it in **My channels** — rename it, reorder it, remove it — and it survives reloading the list
+  (`favorites.json`); a name there is only your label, never a change to the stream. Nothing is
   downloaded and nothing joins the library. **Check streams** marks the ones that no longer answer and says why
   (**no signal · host not found**; **Hide dead** removes them), and HLS plays through `hls.js`, fetched once, except in Safari. Channels
   that ask for their own `User-Agent` or `Referer` in `#EXTVLCOPT` — or that refuse the browser but
