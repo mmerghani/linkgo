@@ -81,5 +81,9 @@ markdown_extensions:
 - toc:
     permalink: "¤"
 
+hooks:
+# Fails the build when an internal link points at a heading that no longer exists.
+- scripts/docs/check_links.py
+
 watch:
 - spotdl
