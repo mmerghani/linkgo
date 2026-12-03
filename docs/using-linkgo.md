@@ -60,7 +60,7 @@ too, and anything Linkgo downloads appears without a refresh.
   selection survives sorting and filtering, and files that leave the library drop out of it on their
   own.
 
-![The Linkgo library: rows with cover art, titles, artists and durations, the filter box, and the player bar playing Ya Njoom](images/linkgo-library.png)
+![The Linkgo library: the sort menu, filter box and quick-filter chips over rows with cover art, titles, artists and durations, the lyrics card over the list, and the player bar playing Ya Njoom](images/linkgo-library.png)
 
 ## Library folders
 

@@ -10,7 +10,7 @@ It runs entirely on your machine, only listens on `127.0.0.1:8791`, and needs no
 also record the audio — or the picture — of any browser tab — [**Record a Tab**](installation.md#recording-audio-from-a-tab)
 — for sites that stream a song but will not give you the file.
 
-![The Linkgo page: the Paste a Link and Record a Tab tabs, the Audio and Video modes, and the player bar at the bottom](images/linkgo-app.png)
+![The Linkgo page: the header actions on the left, the Paste a Link and Record a Tab tabs, the Audio and Video modes, and the player bar at the bottom](images/linkgo-app.png)
 
 ## Setup
 

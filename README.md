@@ -69,7 +69,7 @@ video that carries no artwork shows a frame from the clip instead of a grey plac
   `~/Music/Music/Media.localized`), and find duplicates — identical files or the same title and length
   — to clear out with a move to the Trash.
 
-![The Linkgo library: rows with cover art, titles, artists and durations, the filter box, and the player bar playing Ya Njoom](docs/images/linkgo-library.png)
+![The Linkgo library: sort and filter over rows with cover art, titles, artists and durations, the lyrics card over the list, and the player bar playing Ya Njoom](docs/images/linkgo-library.png)
 
 ## Requirements
 
