@@ -2976,16 +2976,22 @@ click any library row to go back to the library order.</p>
 at the old path; it is skipped when the playlist plays, and shows as "not in the library" in the list.</p>
 <h2 id="channels-iptv-lists">Channels (IPTV lists)<a class="headerlink" href="#channels-iptv-lists" title="Permanent link">¤</a></h2>
 <p><strong>Channels</strong> — the third tab, beside <strong>Paste a Link</strong> and <strong>Record a Tab</strong> — takes a link to an <code>.m3u</code>
-or <code>.m3u8</code> playlist, the shape IPTV lists come in, and turns it into a picker: names from <code>#EXTINF</code>,
-groups from <code>group-title</code> (or <code>#EXTGRP</code>), logos from
-<code>tvg-logo</code>, relative stream addresses resolved against the playlist's own URL. Click a channel and it
-plays in the floating player, with <strong>LIVE</strong> in the clock and seeking switched off because a live
+or <code>.m3u8</code> playlist, the shape IPTV lists come in, and lays it out as a screen of its own: a rail of
+saved lists and groups down the left, a grid of channel cards on the right. Each card carries the
+channel's name from <code>#EXTINF</code>, its groups from <code>group-title</code> (or <code>#EXTGRP</code>) and its logo from
+<code>tvg-logo</code>, and relative stream addresses are resolved against the playlist's own URL. Click a card
+and it plays in the floating player, with <strong>LIVE</strong> in the clock and seeking switched off because a live
 stream has nothing to seek to. A <code>group-title</code> of <code>Movies;Series</code> counts as both groups, so the group
-menu lists real groups with how many channels each holds, and the filter box matches names and groups
-alike — 400 matches are drawn at a time, so narrow the filter to reach the rest.</p>
-<p>Lists can be kept: give one a name and press <strong>Save list</strong>, and it appears as a chip above the
-address field from then on. Click a chip to load that list again, or the <strong>×</strong> on it to forget the
-entry (the list itself belongs to whoever publishes it, so nothing is lost). Saved lists live in
+rail lists real groups with how many channels each holds, and the search box matches names and groups
+alike — 400 matches are drawn at a time, so narrow the search to reach the rest.</p>
+<p>The tab is a room of its own, not a corner of the library: while <strong>Channels</strong> is open the library, the
+panels that belong to it and the buttons that act on it — <strong>Import from Downloads</strong>, <strong>Folders</strong>,
+<strong>Duplicates</strong>, <strong>Playlists</strong>, <strong>Show Folder</strong> — are out of the page, and <strong>Quit Linkgo</strong> stays. They
+come back exactly as they were, with their filters, selection and scroll where you left them, on the
+other two tabs; nothing about the library changes or is rebuilt.</p>
+<p>Lists can be kept: give one a name and press <strong>Save list</strong>, and it appears under <strong>Saved lists</strong> in the
+rail from then on. Click one to load that list again, or the <strong>×</strong> on the row to forget the entry (the
+list itself belongs to whoever publishes it, so nothing is lost). Saved lists live in
 <code>~/Library/Application Support/Linkgo/channels.json</code>, and the tab reopens on the list you used last.</p>
 <p>Nothing is downloaded and nothing joins the library: a stream stays a stream, so it has no cover art,
 no tags and no place in playlists or the queue. HLS plays through <code>hls.js</code>, which the page fetches
@@ -2994,8 +3000,8 @@ well — except in Safari, whose own player is used instead.</p>
 <p>Many streams only answer a request that looks the way their provider expects. Lists say so in
 <code>#EXTVLCOPT</code> lines — <code>http-user-agent</code> and <code>http-referrer</code> — and Xtream lists in an <code>#EXTHTTP</code> object;
 Linkgo reads those and keeps them with the channel. A browser cannot send them, so such a channel
-plays through the local server instead: <strong>via relay</strong> on the row means Linkgo fetched the stream and
-handed it to the player from its own address. The relay also takes over for any channel the page is
+plays through the local server instead: <strong>via relay</strong> under the channel's name means Linkgo fetched the
+stream and handed it to the player from its own address. The relay also takes over for any channel the page is
 not allowed to fetch but the server is — the ones that answer <code>curl</code> with a clean 200 and the browser
 with a 403. Child playlists, segments, init sections and AES keys all come back through it too, so a
 stream never has to be reachable from the page itself. Only <code>User-Agent</code>, <code>Referer</code> and <code>Origin</code> are
@@ -3014,9 +3020,9 @@ channel is judged — a 403 to the browser that the server can play is a working
 one. Channels that answer nowhere get a struck-through name and <strong>no signal</strong>, followed by what the check
 saw — <code>host not found</code>, <code>timed out</code>, <code>refused</code>, <code>HTTP 403</code>, <code>a web page</code> — because a list that has gone
 stale upstream and one this network cannot reach are different problems with different answers. The
-line above the picker counts the dead ones by reason too. A stream that fails the transient ways
-timed out, refused or cut off is asked once more before the row is called dead: a list is checked 25 at
-a time and a host can be full for a moment. <strong>Hide dead</strong> takes the dead rows out of the list.</p>
+line under the list's name counts the dead ones by reason too. A stream that fails the transient ways
+timed out, refused or cut off is asked once more before the card is called dead: a list is checked 25 at
+a time and a host can be full for a moment. <strong>Hide dead</strong> takes the dead cards out of the grid.</p>
 <p>The check runs 25 streams at a time with progress shown; a 286-channel list takes a few seconds. A
 check is a moment in time: streams come back and drop out, so <strong>Check again</strong> when a channel that used
 to work fails.</p>
