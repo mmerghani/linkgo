@@ -2984,6 +2984,18 @@ and it plays in the floating player, with <strong>LIVE</strong> in the clock and
 stream has nothing to seek to. A <code>group-title</code> of <code>Movies;Series</code> counts as both groups, so the group
 rail lists real groups with how many channels each holds, and the search box matches names and groups
 alike — 400 matches are drawn at a time, so narrow the search to reach the rest.</p>
+<p>Next to the search box, <strong>All lists</strong> searches every list you have saved at the same time, not only
+the one that is loaded. The lists are read once, when you switch it on, and kept in memory for a
+quarter of an hour, so typing a query then scans what was read instead of downloading seven playlists
+again; the list you have open is searched in the page and appears first, and each result says which
+list it came from. Choosing a group or <strong>Favourites</strong> in the rail goes back to the loaded list, and so
+does switching <strong>All lists</strong> off.</p>
+<p>The screen works from the keyboard as well as the mouse: with nothing playing, the arrow keys move
+between cards — left and right along the row, up and down to the same column — and Enter plays the
+focused channel. While a channel is playing, left and right change channel in the order the grid
+shows, wrapping at the end, and the arrows no longer seek — there is nothing to seek in a live
+stream. The previous and next buttons beside <strong>Play</strong> do the same, and read <strong>Previous channel</strong> and
+<strong>Next channel</strong> while a stream is on.</p>
 <p>The tab is a room of its own, not a corner of the library: while <strong>Channels</strong> is open the library, the
 panels that belong to it and the buttons that act on it — <strong>Import from Downloads</strong>, <strong>Folders</strong>,
 <strong>Duplicates</strong>, <strong>Playlists</strong>, <strong>Show Folder</strong> — are out of the page, and <strong>Quit Linkgo</strong> stays. They
@@ -3022,8 +3034,9 @@ with a 403. Child playlists, segments, init sections and AES keys all come back 
 stream never has to be reachable from the page itself. Only <code>User-Agent</code>, <code>Referer</code> and <code>Origin</code> are
 forwarded, other headers a list asks for are ignored, and every address is still fetched by this Mac
 on the connection you already have.</p>
-<p>The relay fetches only addresses a playlist actually named: the channels of a list you loaded, and
-whatever a playlist it served points at — child playlists, segments, init sections and keys. The page
+<p>The relay fetches only addresses a playlist actually named: the channels of a list you loaded, the
+channels of a list you saved (an all-lists search admits the rows it finds), and whatever a playlist it
+served points at — child playlists, segments, init sections and keys. The page
 cannot hand it an address of its own choosing, so a script that found its way into the page could not
 use it to reach this Mac's own services or a device on your network. The list itself is trusted for
 what it lists, of course: a stream address is fetched because the playlist said so.</p>
