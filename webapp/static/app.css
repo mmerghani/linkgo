@@ -1419,7 +1419,7 @@ input[type="range"] {
   right: 12px;
   bottom: 108px;
   z-index: 28;
-  max-width: 1180px;
+  max-width: 680px;
   max-height: 38vh;
   margin: 0 auto;
   display: flex;

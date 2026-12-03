@@ -1357,9 +1357,24 @@ function nudgeLyrics(step) {
   paintLyrics(currentMedia() ? currentMedia().currentTime : 0);
 }
 
+/* the list scrolls itself: scrollIntoView would drag the library with it, and
+   the line has to land in view even when smooth scrolling is off */
+function scrollLyricsToCurrent(smooth = true) {
+  const row = lyricsLines.children[lyricsCurrentLine];
+  if (!row) return;
+  const still = !smooth || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  lyricsLines.scrollTo({
+    top: Math.max(0, row.offsetTop - lyricsLines.clientHeight / 2 + row.offsetHeight / 2),
+    behavior: still ? "auto" : "smooth",
+  });
+}
+
 function setLyricsOpen(open) {
   lyricsPreferred = open;
   lyricsSection.hidden = !open;
+  // a panel opened mid-song starts on the line being sung, without waiting for
+  // the next line to change
+  if (open) requestAnimationFrame(() => scrollLyricsToCurrent(false));
   lyricsToggle.setAttribute("aria-pressed", String(open));
   lyricsToggle.setAttribute("aria-label", open ? "Hide lyrics" : "Show lyrics");
   lyricsToggle.disabled = !state.playing;
@@ -1381,12 +1396,7 @@ function paintLyrics(time) {
     lyricsCurrentWord = -1;
     if (rows[index]) {
       rows[index].classList.add("is-current");
-      /* scroll the list itself: scrollIntoView would drag the library with it */
-      const row = rows[index];
-      lyricsLines.scrollTo({
-        top: Math.max(0, row.offsetTop - lyricsLines.clientHeight / 2 + row.offsetHeight / 2),
-        behavior: "smooth",
-      });
+      scrollLyricsToCurrent();
     }
   }
 
