@@ -138,7 +138,11 @@ after it has changed upstream — leaves them exactly where they were. **Edit** 
 list: each channel gets a name field, arrows to move it up or down, and a **×** to remove it. A name
 you type is a label and nothing else: the address, the headers the stream needs and the list it came
 from are never touched, so a renamed channel plays, checks and relays exactly like the original, and
-changing your mind about the name costs nothing. Favourites live in
+changing your mind about the name costs nothing. If Linkgo is open in more than one window, a window
+that comes back to the front re-reads your channels — so a star or a rename made in another window is
+there when you return — and it reads only your channels: the playlist, the group filter and the last
+check are left exactly as they were. While a name field is open the refresh waits, so typing is never
+taken away. Favourites live in
 `~/Library/Application Support/Linkgo/favorites.json`; reading them also lets their addresses through
 the relay, so a favourite still plays after a restart without loading its list first.
 

@@ -3494,6 +3494,27 @@ videoPipButton.addEventListener("click", async () => {
 
 window.addEventListener("focus", loadLibrary);
 
+/* Another Linkgo window can star or rename a channel while this one is behind it.
+   A window that regains focus re-reads My channels only — the playlist is not
+   read again, so the grid, the group filter and the last check all stay put.
+   While you are editing a name the refresh waits: it would take the field away. */
+let favoritesSyncing = false;
+
+async function syncFavoritesOnFocus() {
+  if (channelsSurface.hidden || state.favEditing || favoritesSyncing) return;
+  favoritesSyncing = true;
+  try {
+    await fetchFavorites();
+  } finally {
+    favoritesSyncing = false;
+  }
+}
+
+window.addEventListener("focus", syncFavoritesOnFocus);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") syncFavoritesOnFocus();
+});
+
 /* -------------------------------------------------------------------- boot */
 
 async function boot() {
