@@ -136,6 +136,12 @@ first time a stream needs it, which means those lists need a connection to that 
 itself is fetched by the local server over http or https only, so a playlist behind a login or a
 required header is out of scope.
 
+When an address does not work the tab says which kind of failure it was, because the fix differs: an
+**HTTP 404** means the list has moved or been taken down, **that playlist is empty** means the file is
+there but holds no channels, **returned a web page** means the address is not a playlist at all, and
+an **unverified certificate** means the server does not send the certificate chain it needs — Linkgo
+stops there rather than skip the check.
+
 ## Lyrics
 
 While a track plays, the lines button in the player looks the song up on [LRCLIB](https://lrclib.net), a

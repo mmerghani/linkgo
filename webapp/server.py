@@ -17,6 +17,7 @@ import os
 import queue
 import re
 import shutil
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -61,7 +62,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "67"
+UI_VERSION = "68"
 
 
 # --------------------------------------------------------------------------- #
@@ -1113,6 +1114,17 @@ def parse_m3u(text: str, base: str) -> List[dict]:
     return rows
 
 
+def _playlist_text(body: bytes, charset: Optional[str]) -> str:
+    """Community lists are often GBK or Latin-1, not UTF-8; try what the server says first."""
+    candidates = [charset] if charset else []
+    for encoding in candidates + ["utf-8", "gb18030", "latin-1"]:
+        try:
+            return body.decode(encoding)
+        except (LookupError, UnicodeDecodeError):
+            continue
+    return body.decode("utf-8", "replace")
+
+
 def _read_channels(link: str) -> List[dict]:
     """Fetch a playlist over http(s) and parse it, or explain why it could not."""
     parsed = urllib.parse.urlsplit(link)
@@ -1127,13 +1139,52 @@ def _read_channels(link: str) -> List[dict]:
         with urllib.request.urlopen(request, timeout=20) as response:
             body = response.read(CHANNEL_LIST_BYTES + 1)
             final = response.geturl()
-    except (urllib.error.URLError, OSError, ValueError) as exc:
+            content_type = response.headers.get_content_type()
+            charset = response.headers.get_content_charset()
+    except urllib.error.HTTPError as exc:
+        if exc.code in (404, 410):
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"That address has no playlist any more (HTTP {exc.code}). "
+                    "The list has probably moved or been taken down."
+                ),
+            ) from exc
+        raise HTTPException(
+            status_code=400, detail=f"The server answered HTTP {exc.code} {exc.reason}."
+        ) from exc
+    except urllib.error.URLError as exc:
+        reason = str(getattr(exc, "reason", exc))
+        if isinstance(getattr(exc, "reason", None), ssl.SSLCertVerificationError) or "CERTIFICATE_VERIFY_FAILED" in reason:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "That server's certificate could not be verified — it does not send the "
+                    "certificate chain it needs. Linkgo stops here rather than skip the check."
+                ),
+            ) from exc
+        if "timed out" in reason or "timeout" in reason:
+            raise HTTPException(
+                status_code=400, detail="That address did not answer within 20 seconds."
+            ) from exc
+        raise HTTPException(status_code=400, detail=f"Could not reach that address: {reason}") from exc
+    except (OSError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=f"Could not read that playlist: {exc}") from exc
+
     if len(body) > CHANNEL_LIST_BYTES:
         raise HTTPException(status_code=400, detail="That playlist is too large to read.")
 
-    rows = parse_m3u(body.decode("utf-8", "replace"), final)
+    text = _playlist_text(body, charset)
+    if content_type == "text/html" or text.lstrip()[:1] == "<":
+        raise HTTPException(
+            status_code=400, detail="That address returned a web page, not an .m3u playlist."
+        )
+    rows = parse_m3u(text, final)
     if not rows:
+        if "#EXTM3U" in text.upper():
+            raise HTTPException(
+                status_code=400, detail="That playlist is empty — it lists no channels."
+            )
         raise HTTPException(status_code=400, detail="That link is not a playlist of channels.")
     return rows
 
