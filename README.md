@@ -68,8 +68,9 @@ video that carries no artwork shows a frame from the clip instead of a grey plac
   each one saves into `~/Music` as an `.m3u8` for VLC or any player that reads playlists.
 - The **Channels** tab, beside Paste a Link and Record a Tab, loads an IPTV `.m3u`/`.m3u8` link into
   a picker — names, groups, logos, a filter — and plays the stream in the floating player with LIVE in
-  the clock. Nothing is downloaded and nothing joins the library; HLS plays natively where the browser
-  supports it, and elsewhere the page fetches `hls.js` once.
+  the clock. Lists can be named and saved as chips (`channels.json`) and reopened from there. Nothing is
+  downloaded and nothing joins the library; HLS plays natively where the browser supports it, and
+  elsewhere the page fetches `hls.js` once.
 - Choose which folders under `~/Music` count as the library (Music.app keeps its own copies in
   `~/Music/Music/Media.localized`), and find duplicates — identical files or the same title and length
   — to clear out with a move to the Trash.

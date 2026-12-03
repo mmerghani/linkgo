@@ -61,7 +61,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "65"
+UI_VERSION = "67"
 
 
 # --------------------------------------------------------------------------- #
@@ -1096,10 +1096,13 @@ def parse_m3u(text: str, base: str) -> List[dict]:
         if parsed.scheme not in ("http", "https"):
             name, attrs, group = "", {}, ""
             continue
+        # group-title is often "Movies;Series": one channel, two groups.
+        raw_group = group or attrs.get("group-title", "")
+        groups = [part.strip() for part in raw_group.split(";") if part.strip()]
         rows.append(
             {
                 "name": name or parsed.path.rsplit("/", 1)[-1] or target,
-                "group": group or attrs.get("group-title", ""),
+                "groups": list(dict.fromkeys(groups)),
                 "logo": attrs.get("tvg-logo", ""),
                 "url": target,
             }
@@ -1110,14 +1113,8 @@ def parse_m3u(text: str, base: str) -> List[dict]:
     return rows
 
 
-@app.post("/api/channels")
-def channels(payload: ChannelRequest) -> dict:
-    """Read an .m3u/.m3u8 playlist into a channel list.
-
-    The streams play from their own URLs, so nothing is downloaded and nothing
-    joins the library — this only reads the list itself.
-    """
-    link = payload.url.strip()
+def _read_channels(link: str) -> List[dict]:
+    """Fetch a playlist over http(s) and parse it, or explain why it could not."""
     parsed = urllib.parse.urlsplit(link)
     if parsed.scheme not in ("http", "https"):
         raise HTTPException(
@@ -1138,7 +1135,115 @@ def channels(payload: ChannelRequest) -> dict:
     rows = parse_m3u(body.decode("utf-8", "replace"), final)
     if not rows:
         raise HTTPException(status_code=400, detail="That link is not a playlist of channels.")
+    return rows
+
+
+@app.post("/api/channels")
+def channels(payload: ChannelRequest) -> dict:
+    """Read an .m3u/.m3u8 playlist into a channel list.
+
+    The streams play from their own URLs, so nothing is downloaded and nothing
+    joins the library — this only reads the list itself.
+    """
+    link = payload.url.strip()
+    rows = _read_channels(link)
     return {"url": link, "count": len(rows), "channels": rows}
+
+
+# Saved playlists: the address, a name, and how many channels it had when read.
+
+CHANNELS_PATH = Path.home() / "Library" / "Application Support" / "Linkgo" / "channels.json"
+CHANNELS_LOCK = threading.Lock()
+SAVED_LISTS_MAX = 50
+
+
+class ChannelListCreate(BaseModel):
+    name: str
+    url: str
+
+
+def load_channel_lists() -> List[dict]:
+    try:
+        data = json.loads(CHANNELS_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    rows = data.get("lists") if isinstance(data, dict) else None
+    if not isinstance(rows, list):
+        return []
+    clean: List[dict] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        name = str(row.get("name") or "").strip()[:80]
+        url = str(row.get("url") or "").strip()
+        list_id = str(row.get("id") or "").strip()
+        if not name or not url or not list_id:
+            continue
+        count = row.get("count")
+        clean.append(
+            {
+                "id": list_id,
+                "name": name,
+                "url": url,
+                "count": count if isinstance(count, int) and count >= 0 else 0,
+            }
+        )
+    return clean[:SAVED_LISTS_MAX]
+
+
+def save_channel_lists(rows: List[dict]) -> None:
+    CHANNELS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    temp = CHANNELS_PATH.with_name("channels.tmp")
+    temp.write_text(json.dumps({"lists": rows}, indent=2, ensure_ascii=False), encoding="utf-8")
+    temp.replace(CHANNELS_PATH)
+
+
+@app.get("/api/channels/lists")
+def channel_lists() -> dict:
+    with CHANNELS_LOCK:
+        rows = load_channel_lists()
+    return {"lists": rows}
+
+
+@app.post("/api/channels/lists")
+def save_channel_list(payload: ChannelListCreate) -> dict:
+    """Keep a playlist address under a name, reading it once to be sure it works."""
+    name = payload.name.strip()[:80] or "Playlist"
+    link = payload.url.strip()
+    rows = _read_channels(link)
+    with CHANNELS_LOCK:
+        saved = load_channel_lists()
+        for row in saved:
+            if row["url"] == link:
+                row["name"] = name
+                row["count"] = len(rows)
+                break
+        else:
+            if len(saved) >= SAVED_LISTS_MAX:
+                raise HTTPException(
+                    status_code=400, detail=f"{SAVED_LISTS_MAX} saved lists is the limit."
+                )
+            saved.append(
+                {
+                    "id": uuid.uuid4().hex[:10],
+                    "name": name,
+                    "url": link,
+                    "count": len(rows),
+                }
+            )
+        save_channel_lists(saved)
+    row = next(item for item in saved if item["url"] == link)
+    return {"list": row, "count": len(rows)}
+
+
+@app.delete("/api/channels/lists/{list_id}")
+def delete_channel_list(list_id: str) -> dict:
+    with CHANNELS_LOCK:
+        rows = load_channel_lists()
+        if not any(row["id"] == list_id for row in rows):
+            raise HTTPException(status_code=404, detail="That saved list is gone.")
+        save_channel_lists([row for row in rows if row["id"] != list_id])
+    return {"ok": True}
 
 
 def _file_digest(path: Path, chunk: int = 1 << 20) -> Optional[str]:

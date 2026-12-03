@@ -23,6 +23,8 @@ const state = {
   channelFilter: "",
   channelGroup: "",
   channelLoading: false,
+  channelLists: [],
+  channelUrl: "",
 };
 
 const $ = (id) => document.getElementById(id);
@@ -104,6 +106,9 @@ const channelsForm = $("channels-form");
 const channelsUrl = $("channels-url");
 const channelsFilter = $("channels-filter");
 const channelsGroup = $("channels-group");
+const channelsSaved = $("channels-saved");
+const channelsName = $("channels-name");
+const channelsSave = $("channels-save");
 const nowTitle = $("now-title");
 const nowMeta = $("now-meta");
 const seek = $("seek");
@@ -2647,12 +2652,13 @@ function playChannel(channel) {
 }
 
 function channelMatches(channel) {
-  if (state.channelGroup && channel.group !== state.channelGroup) return false;
+  const groups = channel.groups || [];
+  if (state.channelGroup && !groups.includes(state.channelGroup)) return false;
   const query = state.channelFilter.trim().toLowerCase();
   if (!query) return true;
   return (
     channel.name.toLowerCase().includes(query) ||
-    (channel.group || "").toLowerCase().includes(query)
+    groups.some((group) => group.toLowerCase().includes(query))
   );
 }
 
@@ -2674,12 +2680,12 @@ function renderChannels() {
         <button class="ch-row${channel.url === current ? " is-playing" : ""}" type="button" data-url="${encodeURIComponent(channel.url)}" aria-label="Play ${escapeHtml(channel.name)}">
           ${
             channel.logo
-              ? `<img class="ch-logo" src="${escapeHtml(channel.logo)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
+              ? `<img class="ch-logo" src="${escapeHtml(channel.logo)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.removeAttribute('src')">`
               : '<span class="ch-logo" aria-hidden="true"></span>'
           }
           <span class="ch-lines">
             <span class="ch-name">${escapeHtml(channel.name)}</span>
-            <span class="ch-group">${escapeHtml(channel.group || "Ungrouped")}</span>
+            <span class="ch-group">${escapeHtml((channel.groups || []).join(" · ") || "Ungrouped")}</span>
           </span>
         </button>
       </li>`
@@ -2694,15 +2700,18 @@ function renderChannels() {
 }
 
 function paintChannelGroups() {
-  const groups = Array.from(
-    new Set(state.channels.map((channel) => channel.group).filter(Boolean))
-  ).sort((a, b) => a.localeCompare(b));
+  // "Movies;Series" is one channel in two groups, so count each part on its own.
+  const counts = new Map();
+  state.channels.forEach((channel) => {
+    (channel.groups || []).forEach((group) => counts.set(group, (counts.get(group) || 0) + 1));
+  });
+  const groups = Array.from(counts.keys()).sort((a, b) => a.localeCompare(b));
   channelsGroup.hidden = groups.length === 0;
   channelsGroup.innerHTML = ['<option value="">All groups</option>']
     .concat(
       groups.map(
         (group) =>
-          `<option value="${escapeHtml(group)}"${group === state.channelGroup ? " selected" : ""}>${escapeHtml(group)}</option>`
+          `<option value="${escapeHtml(group)}"${group === state.channelGroup ? " selected" : ""}>${escapeHtml(group)} (${counts.get(group)})</option>`
       )
     )
     .join("");
@@ -2728,20 +2737,69 @@ async function loadChannels(url) {
     } catch (err) {
       /* storage can be off; the list simply is not remembered */
     }
+    state.channelUrl = url;
+    channelsSave.disabled = false;
+    if (!channelsName.value.trim()) channelsName.value = channelNameFromUrl(url);
     const count = state.channels.length;
     channelsNote.textContent = `${count} channel${count === 1 ? "" : "s"} in this list. Click one to play it.`;
     paintChannelGroups();
+    paintChannelLists();
     renderChannels();
   } catch (err) {
     state.channels = [];
+    state.channelUrl = "";
+    channelsSave.disabled = true;
     paintChannelGroups();
     channelsNote.textContent = err.message || "Could not read that playlist.";
     renderChannels();
   }
 }
 
+function channelNameFromUrl(url) {
+  try {
+    const stem = new URL(url).pathname.split("/").filter(Boolean).pop() || "";
+    return (
+      stem
+        .replace(/\.(m3u8?|txt)$/i, "")
+        .replace(/[-_]+/g, " ")
+        .trim()
+        .slice(0, 80) || "Playlist"
+    );
+  } catch (err) {
+    return "Playlist";
+  }
+}
+
+async function fetchChannelLists() {
+  try {
+    const response = await fetch("/api/channels/lists");
+    const data = await response.json().catch(() => ({}));
+    state.channelLists = Array.isArray(data.lists) ? data.lists : [];
+  } catch (err) {
+    state.channelLists = [];
+  }
+  paintChannelLists();
+}
+
+function paintChannelLists() {
+  channelsSaved.hidden = state.channelLists.length === 0;
+  channelsSaved.innerHTML = state.channelLists
+    .map(
+      (row) => `
+      <li class="ch-saved-chip${row.url === state.channelUrl ? " is-on" : ""}">
+        <button class="ch-saved-open" type="button" data-url="${encodeURIComponent(row.url)}" aria-label="Load ${escapeHtml(row.name)}">
+          <span>${escapeHtml(row.name)}</span>
+          <span class="ch-saved-count">${row.count || 0}</span>
+        </button>
+        <button class="ch-saved-remove" type="button" data-id="${row.id}" aria-label="Remove ${escapeHtml(row.name)} from the saved lists">×</button>
+      </li>`
+    )
+    .join("");
+}
+
 /* The Channels tab reopens on the list used last, read once rather than on every visit. */
 function loadSavedChannels() {
+  fetchChannelLists();
   const url = savedChannelUrl();
   if (state.channels.length || state.channelLoading || !url) {
     renderChannels();
@@ -2776,6 +2834,59 @@ channelsList.addEventListener("click", (event) => {
   const url = decodeURIComponent(button.dataset.url);
   const channel = state.channels.find((entry) => entry.url === url);
   if (channel) playChannel(channel);
+});
+
+channelsSaved.addEventListener("click", async (event) => {
+  const drop = event.target.closest(".ch-saved-remove");
+  if (drop) {
+    try {
+      const response = await fetch(`/api/channels/lists/${drop.dataset.id}`, { method: "DELETE" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || "Could not remove that list.");
+      state.channelLists = state.channelLists.filter((row) => row.id !== drop.dataset.id);
+      paintChannelLists();
+    } catch (err) {
+      flash(err.message || "Could not remove that list.");
+    }
+    return;
+  }
+  const open = event.target.closest(".ch-saved-open");
+  if (!open) return;
+  const url = decodeURIComponent(open.dataset.url);
+  const row = state.channelLists.find((entry) => entry.url === url);
+  channelsUrl.value = url;
+  channelsName.value = row ? row.name : channelNameFromUrl(url);
+  loadChannels(url);
+});
+
+channelsSave.addEventListener("click", async () => {
+  const url = channelsUrl.value.trim();
+  if (!url) {
+    channelsNote.textContent = "Load a playlist first, then give it a name and save it.";
+    return;
+  }
+  const name = channelsName.value.trim() || channelNameFromUrl(url);
+  channelsSave.disabled = true;
+  try {
+    const response = await fetch("/api/channels/lists", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, url }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || "Could not save that list.");
+    state.channelLists = state.channelLists
+      .filter((row) => row.url !== url)
+      .concat(data.list)
+      .sort((a, b) => a.name.localeCompare(b.name));
+    channelsName.value = data.list.name;
+    paintChannelLists();
+    flash(`Saved “${data.list.name}”. It stays in this tab for next time.`, false);
+  } catch (err) {
+    flash(err.message || "Could not save that list.");
+  } finally {
+    channelsSave.disabled = false;
+  }
 });
 
 /* The clip floats in the top corner. Its grip moves it anywhere, and a

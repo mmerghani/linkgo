@@ -120,9 +120,14 @@ or `.m3u8` playlist, the shape IPTV lists come in, and turns it into a picker: n
 groups from `group-title` (or `#EXTGRP`), logos from
 `tvg-logo`, relative stream addresses resolved against the playlist's own URL. Click a channel and it
 plays in the floating player, with **LIVE** in the clock and seeking switched off because a live
-stream has nothing to seek to. The address is remembered, so the panel reopens on the list you used
-last, and the filter box plus the group menu are how you get through a list of thousands — 400 matches
-are drawn at a time.
+stream has nothing to seek to. A `group-title` of `Movies;Series` counts as both groups, so the group
+menu lists real groups with how many channels each holds, and the filter box matches names and groups
+alike — 400 matches are drawn at a time, so narrow the filter to reach the rest.
+
+Lists can be kept: give one a name and press **Save list**, and it appears as a chip above the
+address field from then on. Click a chip to load that list again, or the **×** on it to forget the
+entry (the list itself belongs to whoever publishes it, so nothing is lost). Saved lists live in
+`~/Library/Application Support/Linkgo/channels.json`, and the tab reopens on the list you used last.
 
 Nothing is downloaded and nothing joins the library: a stream stays a stream, so it has no cover art,
 no tags and no place in playlists or the queue. HLS plays natively where the browser supports it
