@@ -114,6 +114,8 @@ captured digitally from the tab, so headphones, speaker volume and room noise ma
 only what the page itself plays is recorded. Tab capture needs Chrome or another Chromium browser;
 browsers without it (such as Safari) are told so when you press Start.
 
+![The Record a Tab panel: the three steps for capturing a tab, the Title and Artist fields, the Audio and Video modes, and Start Recording beside the library](images/linkgo-app-record.png)
+
 A DRM-protected player (the kind that needs Widevine, as subscription services use) deliberately
 keeps its picture out of screen capture: Chrome hands over the sound but no frames. Linkgo refuses a
 video take that arrives without a picture instead of saving a black clip, and the message says so. If

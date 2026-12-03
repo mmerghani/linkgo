@@ -38,7 +38,7 @@ and the take lands in `~/Music`, ready to play. **Audio** (the default) saves a 
 keeps the picture and the sound and saves an mp4, using the same Title and Artist fields. Sound is
 captured digitally, so headphones and speaker volume make no difference.
 
-![The Linkgo page: the Paste a Link and Record a Tab tabs, the Audio and Video modes, and the player bar at the bottom](docs/images/linkgo-app.png)
+![The Record a Tab panel: the three steps for capturing a tab, the Title and Artist fields, the Audio and Video modes, and Start Recording beside the library](docs/images/linkgo-app-record.png)
 
 ## Library and player
 
