@@ -58,6 +58,7 @@ const lyricsSection = $("lyrics");
 const lyricsLines = $("lyrics-lines");
 const lyricsStatus = $("lyrics-status");
 const lyricsTitle = $("lyrics-title");
+const lyricsArtist = $("lyrics-artist");
 const lyricsToggle = $("lyrics-toggle");
 const lyricsClose = $("lyrics-close");
 const lyricsRecheck = $("lyrics-recheck");
@@ -1357,6 +1358,7 @@ function nudgeLyrics(step) {
 function setLyricsOpen(open) {
   lyricsPreferred = open;
   lyricsSection.hidden = !open;
+  document.body.classList.toggle("lyrics-open", open);
   lyricsToggle.setAttribute("aria-pressed", String(open));
   lyricsToggle.setAttribute("aria-label", open ? "Hide lyrics" : "Show lyrics");
   lyricsToggle.disabled = !state.playing;
@@ -1378,7 +1380,12 @@ function paintLyrics(time) {
     lyricsCurrentWord = -1;
     if (rows[index]) {
       rows[index].classList.add("is-current");
-      rows[index].scrollIntoView({ block: "center", behavior: "smooth" });
+      /* scroll the list itself: scrollIntoView would drag the library with it */
+      const row = rows[index];
+      lyricsLines.scrollTo({
+        top: Math.max(0, row.offsetTop - lyricsLines.clientHeight / 2 + row.offsetHeight / 2),
+        behavior: "smooth",
+      });
     }
   }
 
@@ -1400,6 +1407,7 @@ function paintLyrics(time) {
 
 function hideLyricsPanel() {
   lyricsSection.hidden = true;
+  document.body.classList.remove("lyrics-open");
   lyricsToggle.setAttribute("aria-pressed", "false");
   lyricsToggle.setAttribute("aria-label", "Show lyrics");
 }
@@ -1414,6 +1422,7 @@ async function loadLyrics(item, { refresh = false, force = false } = {}) {
   lyricsOffset = savedLyricsOffset(item.path);
   paintLyricsOffset();
   lyricsTitle.textContent = item.title;
+  lyricsArtist.textContent = item.artist || "Unknown artist";
   lyricsStatus.textContent = refresh ? "Asking LRCLIB again…" : "Looking for lyrics…";
   lyricsToggle.disabled = false;
   lyricsRecheck.disabled = true;
