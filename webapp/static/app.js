@@ -2603,6 +2603,20 @@ window.addEventListener("resize", () => {
   moveVideoSurface(parseFloat(videoSurface.style.left), parseFloat(videoSurface.style.top));
 });
 
+/* The system picture-in-picture window already shows the clip and carries its
+   own close button, so the big panel steps aside while the clip is in there and
+   comes back if that little window is closed. */
+videoEl.addEventListener("enterpictureinpicture", () => {
+  videoSurface.hidden = true;
+});
+
+videoEl.addEventListener("leavepictureinpicture", () => {
+  if (!state.playing || state.playing.kind !== "video") return;
+  if (!videoEl.getAttribute("src")) return;
+  videoSurface.hidden = false;
+  restoreVideoSpot();
+});
+
 window.addEventListener("focus", loadLibrary);
 
 /* -------------------------------------------------------------------- boot */
