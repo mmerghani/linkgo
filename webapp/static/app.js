@@ -67,6 +67,7 @@ const lyricsOffsetValue = $("lyrics-offset");
 const audioEl = $("audio");
 const videoEl = $("video");
 const videoSurface = $("video-surface");
+const videoGrip = $("video-grip");
 const playButton = $("play");
 const playShape = $("play-shape");
 const prevButton = $("prev");
@@ -659,6 +660,7 @@ function startItem(item, autoplay = true, remember = true) {
   }
 
   videoSurface.hidden = item.kind !== "video";
+  if (item.kind === "video") restoreVideoSpot();
   state.playing = item;
   loadLyrics(item);
 
@@ -2494,6 +2496,111 @@ $("quit").addEventListener("click", async () => {
 $("video-close").addEventListener("click", () => {
   videoEl.pause();
   videoSurface.hidden = true;
+});
+
+/* The video floats over the library; drag its grip to put it anywhere, and it
+   opens in the same spot next time. */
+const VIDEO_POS_KEY = "linkgo.videoPos";
+let videoDrag = null;
+
+function clampVideoSpot(left, top) {
+  const rect = videoSurface.getBoundingClientRect();
+  const width = rect.width || 420;
+  const height = rect.height || 240;
+  return {
+    left: Math.min(Math.max(8, left), Math.max(8, window.innerWidth - width - 8)),
+    top: Math.min(Math.max(8, top), Math.max(8, window.innerHeight - height - 8)),
+  };
+}
+
+function moveVideoSurface(left, top) {
+  const spot = clampVideoSpot(left, top);
+  videoSurface.style.left = `${spot.left}px`;
+  videoSurface.style.top = `${spot.top}px`;
+  videoSurface.style.right = "auto";
+  videoSurface.style.bottom = "auto";
+  return spot;
+}
+
+function saveVideoSpot() {
+  const rect = videoSurface.getBoundingClientRect();
+  try {
+    localStorage.setItem(
+      VIDEO_POS_KEY,
+      JSON.stringify({ left: Math.round(rect.left), top: Math.round(rect.top) }),
+    );
+  } catch (err) {
+    /* storage can be off; the window just opens in its corner again */
+  }
+}
+
+function restoreVideoSpot() {
+  let saved = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(VIDEO_POS_KEY) || "null");
+  } catch (err) {
+    saved = null;
+  }
+  if (!saved || !Number.isFinite(saved.left) || !Number.isFinite(saved.top)) return;
+  moveVideoSurface(saved.left, saved.top);
+}
+
+function resetVideoSpot() {
+  videoSurface.style.left = "";
+  videoSurface.style.top = "";
+  videoSurface.style.right = "";
+  videoSurface.style.bottom = "";
+  try {
+    localStorage.removeItem(VIDEO_POS_KEY);
+  } catch (err) {
+    /* nothing to forget */
+  }
+}
+
+videoGrip.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0) return;
+  const rect = videoSurface.getBoundingClientRect();
+  videoDrag = {
+    dx: event.clientX - rect.left,
+    dy: event.clientY - rect.top,
+    pointerId: event.pointerId,
+  };
+  try {
+    videoGrip.setPointerCapture(event.pointerId);
+  } catch (err) {
+    /* a pointer the browser no longer tracks: the drag still follows moves */
+  }
+  videoSurface.classList.add("is-dragging");
+  event.preventDefault();
+});
+
+videoGrip.addEventListener("pointermove", (event) => {
+  if (!videoDrag || event.pointerId !== videoDrag.pointerId) return;
+  moveVideoSurface(event.clientX - videoDrag.dx, event.clientY - videoDrag.dy);
+});
+
+function endVideoDrag(event) {
+  if (!videoDrag || event.pointerId !== videoDrag.pointerId) return;
+  videoDrag = null;
+  videoSurface.classList.remove("is-dragging");
+  try {
+    if (videoGrip.hasPointerCapture(event.pointerId)) {
+      videoGrip.releasePointerCapture(event.pointerId);
+    }
+  } catch (err) {
+    /* already released */
+  }
+  saveVideoSpot();
+}
+
+videoGrip.addEventListener("pointerup", endVideoDrag);
+videoGrip.addEventListener("pointercancel", endVideoDrag);
+videoGrip.addEventListener("dblclick", resetVideoSpot);
+
+/* a narrower window must not leave the video stranded off the edge */
+window.addEventListener("resize", () => {
+  if (!videoSurface.style.left) return;
+  moveVideoSurface(parseFloat(videoSurface.style.left), parseFloat(videoSurface.style.top));
 });
 
 window.addEventListener("focus", loadLibrary);

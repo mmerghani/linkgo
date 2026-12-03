@@ -1234,8 +1234,32 @@ textarea#links:focus {
   background: var(--card);
   border-radius: var(--r-md);
   padding: 8px;
-  z-index: 20;
+  /* above the lyrics sheet so a dragged window is never buried, but under the
+     transport bar so the controls stay reachable */
+  z-index: 29;
 }
+
+/* Only the grip starts a drag, so the clip's own controls keep their clicks
+   and scrubbing. */
+.video-grip {
+  width: 64px;
+  height: 16px;
+  margin: 0 auto 6px;
+  background-image: radial-gradient(circle, currentColor 1.4px, transparent 1.5px);
+  background-size: 8px 16px;
+  background-position: 50% 50%;
+  border-radius: 4px;
+  color: var(--muted);
+  opacity: 0.75;
+  cursor: grab;
+  touch-action: none;
+  transition: opacity 140ms ease, color 140ms ease;
+}
+
+.video-grip:hover { opacity: 1; color: var(--text); background-color: rgba(255, 255, 255, 0.06); }
+
+.video-surface.is-dragging { user-select: none; }
+.video-surface.is-dragging .video-grip { cursor: grabbing; opacity: 1; color: var(--text); }
 
 .video-surface video {
   display: block;
@@ -1359,7 +1383,7 @@ input[type="range"] {
   left: 12px;
   right: 12px;
   bottom: 108px;
-  z-index: 29;
+  z-index: 28;
   max-width: 1180px;
   margin: 0 auto;
   max-height: 38vh;

@@ -40,7 +40,9 @@ too, and anything Linkgo downloads appears without a refresh.
   each showing how many files it would bring up. They stack with each other and with the filter box,
   the current sort still applies, and clicking a chip again turns it off. They are the fastest way to
   see just the files whose tags or artwork still need work.
-- Click a row to play it; videos open in a floating player instead of the audio bar.
+- Click a row to play it; videos open in a floating player instead of the audio bar. Drag the
+  dotted grip above the clip to put the window wherever you like — it opens in that spot next time,
+  and a double-click on the grip sends it back to its corner.
 - A video with no artwork of its own shows a frame from the clip as its cover (taken about a tenth
   of the way in, so title cards and fades are skipped). Those frames are cached in
   `~/Library/Application Support/Linkgo/covers` and never change the file.
