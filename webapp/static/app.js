@@ -97,7 +97,7 @@ const playlistMenuTitle = $("playlist-menu-title");
 const playlistMenuList = $("playlist-menu-list");
 const playlistMenuForm = $("playlist-menu-form");
 const playlistMenuName = $("playlist-menu-name");
-const channelsSection = $("channels");
+const channelsSurface = $("channels-surface");
 const channelsList = $("channels-list");
 const channelsNote = $("channels-note");
 const channelsForm = $("channels-form");
@@ -2056,31 +2056,33 @@ const pasteTagline = $("paste-tagline");
 const surfaceTabs = Array.from(document.querySelectorAll("[data-surface]"));
 
 function showSurface(name) {
-  const recording = name === "record";
-  if (!recording && activeRecorder && activeRecorder.state === "recording") {
-    recordStatus.textContent = "Stop the recording before going back to pasting.";
+  const target = name === "record" ? "record" : name === "channels" ? "channels" : "paste";
+  if (target !== "record" && activeRecorder && activeRecorder.state === "recording") {
+    recordStatus.textContent = "Stop the recording before leaving this tab.";
     return;
   }
-  pasteSection.hidden = recording;
-  pasteTagline.hidden = recording;
-  recorderSection.hidden = !recording;
+  pasteSection.hidden = target !== "paste";
+  pasteTagline.hidden = target !== "paste";
+  recorderSection.hidden = target !== "record";
+  channelsSurface.hidden = target !== "channels";
   surfaceTabs.forEach((tab) => {
-    const on = tab.dataset.surface === name;
+    const on = tab.dataset.surface === target;
     tab.classList.toggle("is-on", on);
     tab.setAttribute("aria-selected", String(on));
   });
-  if (recording) {
+  if (target === "record") {
     recordStatus.textContent = "";
     $("record-title").focus({ preventScroll: true });
+  } else if (target === "channels") {
+    loadSavedChannels();
+    channelsUrl.focus({ preventScroll: true });
   } else {
     $("links").focus({ preventScroll: true });
   }
 }
 
 surfaceTabs.forEach((tab) => {
-  tab.addEventListener("click", () => {
-    showSurface(tab.dataset.surface === "record" ? "record" : "paste");
-  });
+  tab.addEventListener("click", () => showSurface(tab.dataset.surface));
 });
 
 async function startRecording() {
@@ -2310,7 +2312,6 @@ function closePanels() {
   foldersSection.hidden = true;
   duplicatesSection.hidden = true;
   playlistsSection.hidden = true;
-  channelsSection.hidden = true;
   playNextSection.hidden = true;
   closePlaylistMenu();
   paintQueueBadge();
@@ -2739,25 +2740,19 @@ async function loadChannels(url) {
   }
 }
 
-function openChannels() {
-  closePanels();
-  channelsSection.hidden = false;
-  if (!channelsUrl.value) channelsUrl.value = savedChannelUrl();
-  if (!state.channels.length && channelsUrl.value && !state.channelLoading) {
-    state.channelLoading = true;
-    loadChannels(channelsUrl.value).finally(() => {
-      state.channelLoading = false;
-    });
+/* The Channels tab reopens on the list used last, read once rather than on every visit. */
+function loadSavedChannels() {
+  const url = savedChannelUrl();
+  if (state.channels.length || state.channelLoading || !url) {
+    renderChannels();
     return;
   }
-  renderChannels();
+  channelsUrl.value = url;
+  state.channelLoading = true;
+  loadChannels(url).finally(() => {
+    state.channelLoading = false;
+  });
 }
-
-$("open-channels").addEventListener("click", openChannels);
-
-$("channels-close").addEventListener("click", () => {
-  channelsSection.hidden = true;
-});
 
 channelsForm.addEventListener("submit", (event) => {
   event.preventDefault();

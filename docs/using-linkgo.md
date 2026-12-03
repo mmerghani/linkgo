@@ -115,8 +115,9 @@ at the old path; it is skipped when the playlist plays, and shows as "not in the
 
 ## Channels (IPTV lists)
 
-**Channels** takes a link to an `.m3u` or `.m3u8` playlist — the shape IPTV lists come in — and turns
-it into a picker: names from `#EXTINF`, groups from `group-title` (or `#EXTGRP`), logos from
+**Channels** — the third tab, beside **Paste a Link** and **Record a Tab** — takes a link to an `.m3u`
+or `.m3u8` playlist, the shape IPTV lists come in, and turns it into a picker: names from `#EXTINF`,
+groups from `group-title` (or `#EXTGRP`), logos from
 `tvg-logo`, relative stream addresses resolved against the playlist's own URL. Click a channel and it
 plays in the floating player, with **LIVE** in the clock and seeking switched off because a live
 stream has nothing to seek to. The address is remembered, so the panel reopens on the list you used

@@ -2101,12 +2101,38 @@ input[type="range"] {
 
 /* ---------------------------------------------------------------- channels */
 
+.channels-form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0;
+}
+
+.channels-form input {
+  flex: 1 1 320px;
+  min-width: 0;
+  font: inherit;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-sm);
+  padding: 12px 14px;
+}
+
+.channels-form input:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 1px;
+}
+
+.channels-form .primary { flex: none; }
+
 .channels-tools {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  margin: 12px 0 10px;
+  margin: 14px 0 10px;
 }
 
 .channels-tools input,

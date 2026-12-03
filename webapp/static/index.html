@@ -24,7 +24,6 @@
       <button class="ghost" id="open-folders" type="button" title="Choose which folders under ~/Music are part of the library">Folders</button>
       <button class="ghost" id="open-duplicates" type="button" title="Find the same audio more than once">Duplicates</button>
       <button class="ghost" id="open-playlists" type="button" title="Saved playlists that play in order">Playlists</button>
-      <button class="ghost" id="open-channels" type="button" title="Play TV channels from an .m3u or .m3u8 playlist">Channels</button>
       <button class="ghost" id="open-folder" type="button">Show Folder</button>
       <button class="ghost" id="quit" type="button">Quit Linkgo</button>
     </div>
@@ -32,9 +31,10 @@
 </header>
 
 <main id="main">
-  <div class="surface-tabs" role="tablist" aria-label="Paste a link or record a tab">
+  <div class="surface-tabs" role="tablist" aria-label="Paste a link, record a tab, or play a channel">
     <button class="surface-tab is-on" id="surface-paste-tab" type="button" role="tab" aria-selected="true" aria-controls="paste-surface" data-surface="paste">Paste a Link</button>
     <button class="surface-tab" id="surface-record-tab" type="button" role="tab" aria-selected="false" aria-controls="recorder" data-surface="record">Record a Tab</button>
+    <button class="surface-tab" id="surface-channels-tab" type="button" role="tab" aria-selected="false" aria-controls="channels-surface" data-surface="channels">Channels</button>
   </div>
 
   <p class="tagline lead" id="paste-tagline">Paste a link. It lands in your Music folder with cover art and tags, ready to play.</p>
@@ -112,23 +112,6 @@
     </form>
   </section>
 
-  <section class="imports" id="channels" hidden aria-labelledby="channels-heading">
-    <div class="imports-head">
-      <h2 id="channels-heading">Channels</h2>
-      <button class="import-close" id="channels-close" type="button" aria-label="Close channels">×</button>
-    </div>
-    <p class="imports-note" id="channels-note">Paste a link to an .m3u or .m3u8 playlist. A channel plays from its own stream in the floating player — nothing is downloaded and nothing joins the library.</p>
-    <form class="pl-new" id="channels-form">
-      <input id="channels-url" type="text" autocomplete="off" spellcheck="false" placeholder="https://example.com/playlist.m3u" aria-label="Playlist link">
-      <button class="pl-new-save" id="channels-load" type="submit">Load list</button>
-    </form>
-    <div class="channels-tools">
-      <input id="channels-filter" type="search" placeholder="Filter channels" aria-label="Filter channels">
-      <select id="channels-group" aria-label="Filter by group" hidden><option value="">All groups</option></select>
-    </div>
-    <ul class="ch-list" id="channels-list"></ul>
-  </section>
-
   <section class="imports" id="playnext" hidden aria-labelledby="playnext-heading">
     <div class="imports-head">
       <h2 id="playnext-heading">Play next</h2>
@@ -179,6 +162,20 @@
     </div>
     <p class="intake-hint">The sound is captured digitally, so headphones and volume make no difference — let the whole thing play without pausing.</p>
     <p class="record-status" id="record-status" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="intake" id="channels-surface" role="tabpanel" aria-labelledby="surface-channels-tab" hidden>
+    <h1 id="channels-heading">Channels</h1>
+    <p class="field-label" id="channels-note">Paste a link to an .m3u or .m3u8 playlist. A channel plays from its own stream in the floating player — nothing is downloaded and nothing joins the library.</p>
+    <form class="channels-form" id="channels-form" novalidate>
+      <input id="channels-url" type="text" autocomplete="off" spellcheck="false" placeholder="https://example.com/playlist.m3u" aria-label="Playlist link">
+      <button class="primary" id="channels-load" type="submit">Load list</button>
+    </form>
+    <div class="channels-tools">
+      <input id="channels-filter" type="search" placeholder="Filter channels" aria-label="Filter channels">
+      <select id="channels-group" aria-label="Filter by group" hidden><option value="">All groups</option></select>
+    </div>
+    <ul class="ch-list" id="channels-list"></ul>
   </section>
 
   <section class="library" aria-labelledby="library-heading">
