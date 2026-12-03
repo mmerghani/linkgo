@@ -24,6 +24,7 @@ const state = {
   channelGroup: "",
   channelLoading: false,
   channelLists: [],
+  pinSet: false,
   channelUrl: "",
   channelHealth: {}, // stream url -> "direct" | "proxy" | false, from the last check
   channelWhy: {}, // stream url -> why the last check got no answer ("host not found"…)
@@ -121,6 +122,13 @@ const channelsGroups = $("channels-groups");
 const channelsHeading = $("channels-heading");
 const channelsSaved = $("channels-saved");
 const channelsFavs = $("channels-favs");
+const pinBackdrop = $("ch-pin");
+const pinForm = $("ch-pin-form");
+const pinTitle = $("ch-pin-title");
+const pinNote = $("ch-pin-note");
+const pinInput = $("ch-pin-input");
+const pinGo = $("ch-pin-go");
+const pinCancel = $("ch-pin-cancel");
 const channelsFavList = $("channels-fav-list");
 const channelsFavsEdit = $("channels-favs-edit");
 const channelsFavsNote = $("channels-favs-note");
@@ -3196,28 +3204,153 @@ async function fetchChannelLists() {
     const response = await fetch("/api/channels/lists");
     const data = await response.json().catch(() => ({}));
     state.channelLists = Array.isArray(data.lists) ? data.lists : [];
+    state.pinSet = Boolean(data.pinSet);
   } catch (err) {
     state.channelLists = [];
   }
   paintChannelLists();
 }
 
+/* A locked list is not in the rail at all: one line says how many are locked,
+   and the PIN is what brings them back. */
+const LOCK_ICON =
+  '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M7.5 10V7.5a4.5 4.5 0 0 1 9 0V10" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="5" y="10" width="14" height="10" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>';
+
 function paintChannelLists() {
+  const open = state.channelLists.filter((row) => !row.locked);
+  const locked = state.channelLists.length - open.length;
   channelsSaved.hidden = state.channelLists.length === 0;
   paintChannelScope();
-  channelsSaved.innerHTML = state.channelLists
-    .map(
-      (row) => `
+  channelsSaved.innerHTML =
+    open
+      .map(
+        (row) => `
       <li class="ch-saved-chip${row.url === state.channelUrl ? " is-on" : ""}">
         <button class="ch-saved-open" type="button" data-url="${encodeURIComponent(row.url)}" aria-label="Load ${escapeHtml(row.name)}">
           <span>${escapeHtml(row.name)}</span>
           <span class="ch-saved-count">${row.count || 0}</span>
         </button>
+        <button class="ch-saved-lock" type="button" data-lock="${row.id}" title="Lock this list" aria-label="Lock ${escapeHtml(row.name)} behind your PIN">${LOCK_ICON}</button>
         <button class="ch-saved-remove" type="button" data-id="${row.id}" aria-label="Remove ${escapeHtml(row.name)} from the saved lists">×</button>
       </li>`
-    )
-    .join("");
+      )
+      .join("") +
+    (locked
+      ? `<li class="ch-saved-chip ch-saved-locked">
+        <button class="ch-saved-unlock" type="button" aria-label="Unlock ${locked} locked list${locked === 1 ? "" : "s"}">${LOCK_ICON}<span>${locked} locked</span></button>
+      </li>`
+      : "");
 }
+
+/* ------------------------------------------------- the PIN on a locked list */
+
+let pinPending = null;
+
+function lockedCount() {
+  return state.channelLists.filter((row) => row.locked).length;
+}
+
+function openPinDialog(action, row) {
+  pinPending = { action, row };
+  const locking = action === "lock";
+  pinTitle.textContent = locking ? `Lock ${row.name}` : "Unlock your lists";
+  if (locking) {
+    pinNote.textContent = state.pinSet
+      ? "Enter your PIN. The list leaves the rail, the search and the player until you unlock it."
+      : "Choose a 4-digit PIN. You will need it to unlock, so keep it somewhere you can find it.";
+  } else {
+    const count = lockedCount();
+    pinNote.textContent = `Enter your PIN to bring ${count} locked list${count === 1 ? "" : "s"} back.`;
+  }
+  pinGo.textContent = locking ? (state.pinSet ? "Lock" : "Set PIN and lock") : "Unlock";
+  pinInput.value = "";
+  pinBackdrop.hidden = false;
+  pinInput.focus();
+}
+
+function closePinDialog() {
+  pinBackdrop.hidden = true;
+  pinPending = null;
+  pinInput.value = "";
+}
+
+/* Locking the list you are watching empties the grid: the relay refuses the
+   list from the next segment on, so nothing of it stays on screen. */
+function forgetLockedList(url) {
+  if (state.channelUrl !== url) return;
+  state.channels = [];
+  state.channelUrl = "";
+  state.channelFilter = "";
+  state.channelGroup = "";
+  state.channelAllLists = false;
+  state.channelFound = [];
+  state.channelFoundTotal = 0;
+  state.channelIndex = null;
+  channelsFilter.value = "";
+  channelsHeading.textContent = "Channels";
+  channelsNote.textContent = "That list is locked. Unlock it with your PIN to see its channels again.";
+  channelsSave.disabled = true;
+  channelsCheck.disabled = true;
+  paintChannelGroups();
+  paintChannelScope();
+  renderChannels();
+  renderFavorites();
+}
+
+async function submitPin() {
+  const entry = pinPending;
+  if (!entry) return;
+  const pin = pinInput.value.replace(/\D/g, "").slice(0, 4);
+  if (pin.length !== 4) {
+    pinNote.textContent = "A PIN is four digits.";
+    pinInput.focus();
+    return;
+  }
+  pinGo.disabled = true;
+  try {
+    const locking = entry.action === "lock";
+    const response = await fetch(
+      locking ? `/api/channels/lists/${entry.row.id}/lock` : "/api/channels/lists/unlock",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin }),
+      }
+    );
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || "That did not work.");
+    closePinDialog();
+    state.pinSet = true;
+    await fetchChannelLists();
+    if (locking) {
+      flash(`“${entry.row.name}” is locked.`, false);
+      forgetLockedList(entry.row.url);
+    } else {
+      flash("Your lists are unlocked.", false);
+      paintChannelScope();
+    }
+  } catch (err) {
+    pinNote.textContent = err.message || "That did not work.";
+    pinInput.select();
+  } finally {
+    pinGo.disabled = false;
+  }
+}
+
+pinForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  submitPin();
+});
+pinCancel.addEventListener("click", closePinDialog);
+pinInput.addEventListener("input", () => {
+  pinInput.value = pinInput.value.replace(/\D/g, "").slice(0, 4);
+});
+pinBackdrop.addEventListener("click", (event) => {
+  if (event.target === pinBackdrop) closePinDialog();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !pinBackdrop.hidden) closePinDialog();
+});
 
 /* A star on every card: it keeps the channel in My channels, or takes it out. */
 function starButton(url, on, name) {
@@ -3594,6 +3727,16 @@ channelsFilter.addEventListener("input", () => {
 });
 
 channelsSaved.addEventListener("click", async (event) => {
+  const lock = event.target.closest(".ch-saved-lock");
+  if (lock) {
+    const row = state.channelLists.find((entry) => entry.id === lock.dataset.lock);
+    if (row) openPinDialog("lock", row);
+    return;
+  }
+  if (event.target.closest(".ch-saved-unlock")) {
+    openPinDialog("unlock", null);
+    return;
+  }
   const drop = event.target.closest(".ch-saved-remove");
   if (drop) {
     try {

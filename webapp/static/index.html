@@ -343,6 +343,18 @@
   </form>
 </div>
 
+<div class="pin-backdrop" id="ch-pin" hidden>
+  <form class="pin-card" id="ch-pin-form" role="dialog" aria-modal="true" aria-labelledby="ch-pin-title" aria-describedby="ch-pin-note">
+    <p class="pin-title" id="ch-pin-title">Lock this list</p>
+    <p class="pin-note" id="ch-pin-note"></p>
+    <input class="pin-input" id="ch-pin-input" type="password" inputmode="numeric" autocomplete="off" maxlength="4" aria-label="Four-digit PIN" placeholder="••••">
+    <div class="pin-actions">
+      <button class="ghost" id="ch-pin-cancel" type="button">Cancel</button>
+      <button class="primary" id="ch-pin-go" type="submit">Lock</button>
+    </div>
+  </form>
+</div>
+
 <audio id="audio" preload="metadata"></audio>
 <script src="/static/app.js?v=__UI_VERSION__"></script>
 </body>

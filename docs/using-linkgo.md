@@ -222,6 +222,25 @@ there but holds no channels, **returned a web page** means the address is not a 
 an **unverified certificate** means the server does not send the certificate chain it needs — Linkgo
 stops there rather than skip the check.
 
+### Locking a list
+
+A saved list can be put behind a four-digit PIN: hover its chip in the rail and press the padlock.
+The first lock chooses the PIN, and that same PIN locks and unlocks from then on. A locked list is
+not drawn in the rail — one line, **2 locked**, stands where it was — it is not read when you load
+it, it is not read for **All lists** search, so its channels cannot turn up in a result, and none of
+its streams are served, including a favourite kept from before the lock. Pressing **2 locked** asks
+for the PIN and brings every locked list back at once; there is one PIN, so there is one door.
+
+Locking the list you are watching empties the grid and the tab says the list is locked, because the
+page may no longer read it.
+
+The PIN is kept in `settings.json` as a PBKDF2 hash, never as the digits. Two limits are worth being
+plain about: the list's address is still in `channels.json` as plain text, so anyone with a Terminal
+and your account can read it — this is a curtain for the household, not encryption; and a locked
+list whose address cannot be read when the app starts is unknown to the player until the next lock,
+so a favourite from the days before the lock could still play. Lock the list again, or remove such a
+favourite, if that matters.
+
 ## Lyrics
 
 While a track plays, the lines button in the player looks the song up on [LRCLIB](https://lrclib.net), a

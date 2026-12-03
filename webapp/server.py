@@ -12,12 +12,14 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import http.client
 import json
 import mimetypes
 import os
 import queue
 import re
+import secrets
 import shutil
 import socket
 import ssl
@@ -67,7 +69,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "84"
+UI_VERSION = "85"
 
 
 # --------------------------------------------------------------------------- #
@@ -1259,7 +1261,7 @@ def _playlist_text(body: bytes, charset: Optional[str]) -> str:
     return body.decode("utf-8", "replace")
 
 
-def _read_channels(link: str) -> tuple[List[dict], bool]:
+def _read_channels(link: str, timeout: int = 20) -> tuple[List[dict], bool]:
     """Fetch a playlist over http(s) and parse it, or explain why it could not."""
     parsed = urllib.parse.urlsplit(link)
     if parsed.scheme not in ("http", "https"):
@@ -1270,7 +1272,7 @@ def _read_channels(link: str) -> tuple[List[dict], bool]:
         link, headers={"User-Agent": "Linkgo (local)", "Accept": "*/*"}
     )
     try:
-        with urllib.request.urlopen(request, timeout=20) as response:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             body = response.read(CHANNEL_LIST_BYTES + 1)
             final = response.geturl()
             content_type = response.headers.get_content_type()
@@ -1299,7 +1301,7 @@ def _read_channels(link: str) -> tuple[List[dict], bool]:
             ) from exc
         if "timed out" in reason or "timeout" in reason:
             raise HTTPException(
-                status_code=400, detail="That address did not answer within 20 seconds."
+                status_code=400, detail=f"That address did not answer within {timeout} seconds."
             ) from exc
         raise HTTPException(status_code=400, detail=f"Could not reach that address: {reason}") from exc
     except (OSError, ValueError) as exc:
@@ -1331,6 +1333,13 @@ def channels(payload: ChannelRequest) -> dict:
     joins the library — this only reads the list itself.
     """
     link = payload.url.strip()
+    with CHANNELS_LOCK:
+        saved = load_channel_lists()
+    if any(row["locked"] and row["url"] == link for row in saved):
+        raise HTTPException(
+            status_code=403,
+            detail="That list is locked. Enter your PIN to unlock it first.",
+        )
     rows, truncated = _read_channels(link)
     # Reading the list is what makes its streams fetchable from here.
     for row in rows:
@@ -1503,6 +1512,11 @@ def channel_stream(request: Request) -> Response:
     target = (request.query_params.get("u") or "").strip()
     if urllib.parse.urlsplit(target).scheme not in ("http", "https"):
         raise HTTPException(status_code=400, detail="Only http(s) streams can be relayed.")
+    if _stream_is_locked(target):
+        raise HTTPException(
+            status_code=403,
+            detail="That channel belongs to a locked list. Enter your PIN to unlock it.",
+        )
     if not _stream_allowed(target):
         raise HTTPException(
             status_code=403,
@@ -1608,6 +1622,7 @@ def load_channel_lists() -> List[dict]:
                 "name": name,
                 "url": url,
                 "count": count if isinstance(count, int) and count >= 0 else 0,
+                "locked": bool(row.get("locked")),
             }
         )
     return clean[:SAVED_LISTS_MAX]
@@ -1620,11 +1635,139 @@ def save_channel_lists(rows: List[dict]) -> None:
     temp.replace(CHANNELS_PATH)
 
 
+# Parental control: a saved list can be locked behind a four-digit PIN.
+#
+# The PIN lives in settings.json as a PBKDF2 hash, never as the digits. A locked
+# list is not read, not indexed, not searched and none of its streams are
+# served, so the lock covers what someone else at this Mac would otherwise find
+# by clicking: the chip in the rail, its name in a search, and a favourite left
+# behind from before the lock.
+
+PARENTAL_ITERATIONS = 120_000
+PARENTAL_READ_TIMEOUT = 6
+PARENTAL_LOCK = threading.Lock()
+PARENTAL_READY = threading.Event()
+# The addresses each locked list names, so one of its streams is refused even
+# when it was admitted before the lock, or reached through a favourite.
+LOCKED_STREAMS: Dict[str, set] = {}
+
+
+def _settings_dict() -> dict:
+    try:
+        data = json.loads(SETTINGS_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _pin_record() -> Optional[dict]:
+    record = _settings_dict().get("parental_pin")
+    if not isinstance(record, dict):
+        return None
+    salt = str(record.get("salt") or "")
+    hashed = str(record.get("hash") or "")
+    if len(salt) < 16 or not hashed:
+        return None
+    return {
+        "salt": salt,
+        "hash": hashed,
+        "iterations": int(record.get("iterations") or PARENTAL_ITERATIONS),
+    }
+
+
+def _pin_hash(pin: str, salt: str, iterations: int) -> str:
+    return hashlib.pbkdf2_hmac(
+        "sha256", pin.encode("utf-8"), bytes.fromhex(salt), iterations
+    ).hex()
+
+
+def pin_is_set() -> bool:
+    return _pin_record() is not None
+
+
+def set_pin(pin: str) -> None:
+    salt = secrets.token_hex(16)
+    record = {
+        "salt": salt,
+        "hash": _pin_hash(pin, salt, PARENTAL_ITERATIONS),
+        "iterations": PARENTAL_ITERATIONS,
+    }
+    with PARENTAL_LOCK:
+        data = _settings_dict()
+        data["parental_pin"] = record
+        SETTINGS_PATH.parent.mkdir(parents=True, exist_ok=True)
+        SETTINGS_PATH.write_text(json.dumps(data, indent=2), encoding="utf-8")
+
+
+def pin_matches(pin: str) -> bool:
+    record = _pin_record()
+    if record is None:
+        return False
+    return hmac.compare_digest(
+        record["hash"], _pin_hash(pin, record["salt"], record["iterations"])
+    )
+
+
+def _clean_pin(pin: str) -> str:
+    digits = "".join(char for char in str(pin or "") if char.isdigit())
+    if len(digits) != 4:
+        raise HTTPException(status_code=400, detail="A PIN is four digits.")
+    return digits
+
+
+def _forget_streams(keys: set) -> None:
+    """Take a just-locked list out of the relay, so a stream already playing
+    stops at its next segment instead of running on from the cache."""
+    directories = {key.rsplit("/", 1)[0] + "/" for key in keys if "/" in key}
+    with STREAM_ALLOWED_LOCK:
+        for key in list(STREAM_ALLOWED):
+            if key in keys or any(key.startswith(directory) for directory in directories):
+                STREAM_ALLOWED.pop(key, None)
+
+
+def _remember_locked_list(row: dict) -> None:
+    """Learn what a locked list names, once, so its streams can be refused."""
+    with SEARCH_LOCK:
+        SEARCH_CACHE.pop(row["url"], None)
+    try:
+        channels, _truncated = _read_channels(row["url"], timeout=PARENTAL_READ_TIMEOUT)
+    except HTTPException:
+        return
+    keys = {_stream_key(channel["url"]) for channel in channels}
+    with PARENTAL_LOCK:
+        LOCKED_STREAMS[row["id"]] = keys
+    _forget_streams(keys)
+
+
+def _load_locked_streams() -> None:
+    """At start-up, remember what every locked list names.
+
+    Runs in the background because the addresses are on the network, and a
+    locked channel has to be refused before anyone can click it. A list that
+    cannot be read this run stays unknown; the load, index, search and chip
+    checks still hold.
+    """
+    try:
+        with CHANNELS_LOCK:
+            rows = [row for row in load_channel_lists() if row["locked"]]
+        for row in rows:
+            _remember_locked_list(row)
+    finally:
+        PARENTAL_READY.set()
+
+
+def _stream_is_locked(link: str) -> bool:
+    key = _stream_key(link)
+    PARENTAL_READY.wait(PARENTAL_READ_TIMEOUT + 2)
+    with PARENTAL_LOCK:
+        return any(key in urls for urls in LOCKED_STREAMS.values())
+
+
 @app.get("/api/channels/lists")
 def channel_lists() -> dict:
     with CHANNELS_LOCK:
         rows = load_channel_lists()
-    return {"lists": rows}
+    return {"lists": rows, "pinSet": pin_is_set()}
 
 
 @app.post("/api/channels/lists")
@@ -1682,7 +1825,64 @@ def delete_channel_list(list_id: str) -> dict:
         if not any(row["id"] == list_id for row in rows):
             raise HTTPException(status_code=404, detail="That saved list is gone.")
         save_channel_lists([row for row in rows if row["id"] != list_id])
+    with PARENTAL_LOCK:
+        LOCKED_STREAMS.pop(list_id, None)
     return {"ok": True}
+
+
+class ListLock(BaseModel):
+    pin: str = ""
+
+
+class ListUnlock(BaseModel):
+    pin: str = ""
+
+
+@app.post("/api/channels/lists/{list_id}/lock")
+def lock_channel_list(list_id: str, payload: ListLock) -> dict:
+    """Lock one saved list behind the PIN: hidden, unreadable, unplayable.
+
+    The first lock chooses the PIN; every lock and unlock after it needs the
+    same four digits, so a lock cannot be put on someone else's list either.
+    The list is read once here so its channels are known and can be refused
+    from now on, including a favourite kept from before the lock.
+    """
+    with CHANNELS_LOCK:
+        row = next((item for item in load_channel_lists() if item["id"] == list_id), None)
+    if row is None:
+        raise HTTPException(status_code=404, detail="That saved list is gone.")
+    given = _clean_pin(payload.pin)
+    if pin_is_set():
+        if not pin_matches(given):
+            raise HTTPException(status_code=403, detail="That PIN is not right.")
+    else:
+        set_pin(given)
+    with CHANNELS_LOCK:
+        rows = load_channel_lists()
+        row = next((item for item in rows if item["id"] == list_id), None)
+        if row is None:
+            raise HTTPException(status_code=404, detail="That saved list is gone.")
+        row["locked"] = True
+        save_channel_lists(rows)
+    _remember_locked_list(row)
+    return {"ok": True, "list": row, "pinSet": True}
+
+
+@app.post("/api/channels/lists/unlock")
+def unlock_channel_lists(payload: ListUnlock) -> dict:
+    """One PIN opens every locked list: there is one PIN, so there is one door."""
+    if not pin_is_set():
+        raise HTTPException(status_code=400, detail="No PIN is set yet, so nothing is locked.")
+    if not pin_matches(_clean_pin(payload.pin)):
+        raise HTTPException(status_code=403, detail="That PIN is not right.")
+    with CHANNELS_LOCK:
+        rows = load_channel_lists()
+        for row in rows:
+            row["locked"] = False
+        save_channel_lists(rows)
+    with PARENTAL_LOCK:
+        LOCKED_STREAMS.clear()
+    return {"lists": rows}
 
 
 # One search across the lists you have kept.
@@ -1722,8 +1922,11 @@ def index_channel_lists() -> dict:
     """
     with CHANNELS_LOCK:
         saved = load_channel_lists()
+    # A locked list is not read at all, so its names never reach a search.
     lists: List[dict] = []
     for row in saved:
+        if row["locked"]:
+            continue
         entry = _indexed_list(row["url"])
         error = ""
         if entry is None:
@@ -1766,6 +1969,7 @@ def search_channels(q: str = "", limit: int = SEARCH_MAX) -> dict:
     limit = max(1, min(int(limit), SEARCH_MAX))
     with CHANNELS_LOCK:
         saved = load_channel_lists()
+    saved = [row for row in saved if not row["locked"]]
     matches: List[dict] = []
     lists: List[dict] = []
     total = 0
@@ -2768,6 +2972,11 @@ async def no_store_assets(request: Request, call_next):
     if request.url.path.startswith("/static/"):
         response.headers["Cache-Control"] = "no-store"
     return response
+
+
+# Locked lists are remembered in the background: the relay refuses their
+# channels from the first click, without holding up the app's start.
+threading.Thread(target=_load_locked_streams, daemon=True, name="linkgo-locks").start()
 
 
 if __name__ == "__main__":
