@@ -40,11 +40,11 @@ too, and anything Linkgo downloads appears without a refresh.
   each showing how many files it would bring up. They stack with each other and with the filter box,
   the current sort still applies, and clicking a chip again turns it off. They are the fastest way to
   see just the files whose tags or artwork still need work.
-- Click a row to play it; videos open in a floating player instead of the audio bar. Drag the
-  dotted grip above the clip to put the window wherever you like — it opens in that spot next time,
-  and a double-click on the grip sends it back to its corner. The button at the top-left of the
-  window pops the clip into your system's picture-in-picture window; the panel gets out of the way
-  while it plays there, and comes back when that little window is closed.
+- Click a row to play it; audio shows a player card at the top of the right-hand column, and videos
+  play in that card with their picture. Drag the dotted grip above a clip to float it over the page
+  when you need the room, and double-click the grip to put it back in the column. The button at the
+  top-left of the clip pops it into your system's picture-in-picture window; the card gets out of the
+  way while it plays there, and comes back when that little window is closed.
 - A video with no artwork of its own shows a frame from the clip as its cover (taken about a tenth
   of the way in, so title cards and fades are skipped). Those frames are cached in
   `~/Library/Application Support/Linkgo/covers` and never change the file.
@@ -114,12 +114,12 @@ at the old path; it is skipped when the playlist plays, and shows as "not in the
 ## Lyrics
 
 While a track plays, the lines button in the player looks the song up on [LRCLIB](https://lrclib.net), a
-free, keyless lyrics database, and opens a column down the right side of the window — beside the
-library, not over it — headed by the title and artist of the track the lines belong to. Time-synced
-lyrics scroll and highlight the line being sung; when the entry also carries word timings, the words
-light up one by one as they are sung and the line dims behind them. Plain-only entries are listed as
-text. On a narrow window there is no room for a column, so the lyrics open as a sheet above the player
-instead.
+free, keyless lyrics database, and opens them in the right-hand column of the window — below the
+player card, beside the library rather than over it, headed by the title and artist of the track the
+lines belong to. Time-synced lyrics scroll and highlight the line being sung; when the entry also
+carries word timings, the words light up one by one as they are sung and the line dims behind them.
+Plain-only entries are listed as text. On a narrow window there is no room for the column, so the
+lyrics open as a sheet above the player instead.
 
 Word timings come from LRCLIB's Lyricsfile records (the ones its site marks as word-synced); most songs
 only have line timings, and those simply highlight a line at a time as before.

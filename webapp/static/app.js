@@ -70,6 +70,11 @@ const videoEl = $("video");
 const videoSurface = $("video-surface");
 const videoGrip = $("video-grip");
 const videoPipButton = $("video-pip");
+const rail = $("rail");
+const railNow = $("rail-now");
+const railArt = $("rail-art");
+const railTitle = $("rail-title");
+const railArtist = $("rail-artist");
 const playButton = $("play");
 const playShape = $("play-shape");
 const prevButton = $("prev");
@@ -416,6 +421,7 @@ function stopPlaybackIfPlaying(paths) {
   state.playing = null;
   nowTitle.textContent = "Nothing playing";
   nowMeta.textContent = "Pick something from the library";
+  paintRail();
   paintRowPlayState();
 }
 
@@ -662,8 +668,9 @@ function startItem(item, autoplay = true, remember = true) {
   }
 
   videoSurface.hidden = item.kind !== "video";
-  if (item.kind === "video") restoreVideoSpot();
+  if (item.kind === "video") dockVideoSurface();
   state.playing = item;
+  paintRail();
   loadLyrics(item);
 
   nowTitle.textContent = item.title;
@@ -1358,7 +1365,7 @@ function nudgeLyrics(step) {
 function setLyricsOpen(open) {
   lyricsPreferred = open;
   lyricsSection.hidden = !open;
-  document.body.classList.toggle("lyrics-open", open);
+  paintRail();
   lyricsToggle.setAttribute("aria-pressed", String(open));
   lyricsToggle.setAttribute("aria-label", open ? "Hide lyrics" : "Show lyrics");
   lyricsToggle.disabled = !state.playing;
@@ -1407,7 +1414,7 @@ function paintLyrics(time) {
 
 function hideLyricsPanel() {
   lyricsSection.hidden = true;
-  document.body.classList.remove("lyrics-open");
+  paintRail();
   lyricsToggle.setAttribute("aria-pressed", "false");
   lyricsToggle.setAttribute("aria-label", "Show lyrics");
 }
@@ -2506,16 +2513,40 @@ $("quit").addEventListener("click", async () => {
 $("video-close").addEventListener("click", () => {
   videoEl.pause();
   videoSurface.hidden = true;
+  paintRail();
 });
 
-/* The video floats over the library; drag its grip to put it anywhere, and it
-   opens in the same spot next time. */
-const VIDEO_POS_KEY = "linkgo.videoPos";
+/* ---------------------------------------------------------------- the rail */
+/* The rail is the right-hand column: the player card on top, lyrics under it. */
+function paintRailNow() {
+  const item = state.playing && state.playing.kind !== "video" ? state.playing : null;
+  railNow.hidden = !item;
+  if (!item) return;
+  railTitle.textContent = item.title;
+  railArtist.textContent = [item.artist, item.album].filter(Boolean).join(" — ") || item.name;
+  if (railArt.dataset.path !== item.path) {
+    railArt.dataset.path = item.path;
+    /* eager: it is the one picture in the column and it is always on screen */
+    railArt.innerHTML = item.cover
+      ? `<img src="/api/cover?path=${encodeURIComponent(item.path)}" alt="" decoding="async">`
+      : `<span class="rail-art-fallback">No cover</span>`;
+  }
+}
+
+function paintRail() {
+  const open = Boolean(state.playing) || !lyricsSection.hidden;
+  rail.hidden = !open;
+  document.body.classList.toggle("rail-open", open);
+  paintRailNow();
+}
+
+/* The video card is docked in the rail. Dragging its grip floats it over the
+   page, and a double-click on the grip puts it back in the rail. */
 let videoDrag = null;
 
 function clampVideoSpot(left, top) {
   const rect = videoSurface.getBoundingClientRect();
-  const width = rect.width || 420;
+  const width = rect.width || 360;
   const height = rect.height || 240;
   return {
     left: Math.min(Math.max(8, left), Math.max(8, window.innerWidth - width - 8)),
@@ -2527,48 +2558,25 @@ function moveVideoSurface(left, top) {
   const spot = clampVideoSpot(left, top);
   videoSurface.style.left = `${spot.left}px`;
   videoSurface.style.top = `${spot.top}px`;
-  videoSurface.style.right = "auto";
-  videoSurface.style.bottom = "auto";
-  return spot;
 }
 
-function saveVideoSpot() {
+function floatVideoSurface() {
+  if (videoSurface.classList.contains("is-floating")) return;
   const rect = videoSurface.getBoundingClientRect();
-  try {
-    localStorage.setItem(
-      VIDEO_POS_KEY,
-      JSON.stringify({ left: Math.round(rect.left), top: Math.round(rect.top) }),
-    );
-  } catch (err) {
-    /* storage can be off; the window just opens in its corner again */
-  }
+  videoSurface.classList.add("is-floating");
+  videoSurface.style.left = `${Math.round(rect.left)}px`;
+  videoSurface.style.top = `${Math.round(rect.top)}px`;
 }
 
-function restoreVideoSpot() {
-  let saved = null;
-  try {
-    saved = JSON.parse(localStorage.getItem(VIDEO_POS_KEY) || "null");
-  } catch (err) {
-    saved = null;
-  }
-  if (!saved || !Number.isFinite(saved.left) || !Number.isFinite(saved.top)) return;
-  moveVideoSurface(saved.left, saved.top);
-}
-
-function resetVideoSpot() {
+function dockVideoSurface() {
+  videoSurface.classList.remove("is-floating");
   videoSurface.style.left = "";
   videoSurface.style.top = "";
-  videoSurface.style.right = "";
-  videoSurface.style.bottom = "";
-  try {
-    localStorage.removeItem(VIDEO_POS_KEY);
-  } catch (err) {
-    /* nothing to forget */
-  }
 }
 
 videoGrip.addEventListener("pointerdown", (event) => {
   if (event.button !== 0) return;
+  floatVideoSurface();
   const rect = videoSurface.getBoundingClientRect();
   videoDrag = {
     dx: event.clientX - rect.left,
@@ -2600,16 +2608,15 @@ function endVideoDrag(event) {
   } catch (err) {
     /* already released */
   }
-  saveVideoSpot();
 }
 
 videoGrip.addEventListener("pointerup", endVideoDrag);
 videoGrip.addEventListener("pointercancel", endVideoDrag);
-videoGrip.addEventListener("dblclick", resetVideoSpot);
+videoGrip.addEventListener("dblclick", dockVideoSurface);
 
-/* a narrower window must not leave the video stranded off the edge */
+/* a narrower window must not leave a floated card off the edge */
 window.addEventListener("resize", () => {
-  if (!videoSurface.style.left) return;
+  if (!videoSurface.classList.contains("is-floating")) return;
   moveVideoSurface(parseFloat(videoSurface.style.left), parseFloat(videoSurface.style.top));
 });
 
@@ -2626,6 +2633,7 @@ function paintPipButton() {
 videoEl.addEventListener("enterpictureinpicture", () => {
   videoSurface.hidden = true;
   paintPipButton();
+  paintRail();
 });
 
 videoEl.addEventListener("leavepictureinpicture", () => {
@@ -2633,7 +2641,7 @@ videoEl.addEventListener("leavepictureinpicture", () => {
   if (!state.playing || state.playing.kind !== "video") return;
   if (!videoEl.getAttribute("src")) return;
   videoSurface.hidden = false;
-  restoreVideoSpot();
+  paintRail();
 });
 
 /* No button at all in a browser that cannot do it. */
