@@ -2989,6 +2989,16 @@ panels that belong to it and the buttons that act on it — <strong>Import from 
 <strong>Duplicates</strong>, <strong>Playlists</strong>, <strong>Show Folder</strong> — are out of the page, and <strong>Quit Linkgo</strong> stays. They
 come back exactly as they were, with their filters, selection and scroll where you left them, on the
 other two tabs; nothing about the library changes or is rebuilt.</p>
+<p><strong>My channels</strong> is where your own picks live. The star on any card keeps that channel in a <strong>My
+channels</strong> row above the grid, and the <strong>Favourites</strong> row in the rail shows only those. They are kept
+by the stream's address, not by the list, so loading another list — or loading the same one again
+after it has changed upstream — leaves them exactly where they were. <strong>Edit</strong> turns the row into your
+list: each channel gets a name field, arrows to move it up or down, and a <strong>×</strong> to remove it. A name
+you type is a label and nothing else: the address, the headers the stream needs and the list it came
+from are never touched, so a renamed channel plays, checks and relays exactly like the original, and
+changing your mind about the name costs nothing. Favourites live in
+<code>~/Library/Application Support/Linkgo/favorites.json</code>; reading them also lets their addresses through
+the relay, so a favourite still plays after a restart without loading its list first.</p>
 <p>Lists can be kept: give one a name and press <strong>Save list</strong>, and it appears under <strong>Saved lists</strong> in the
 rail from then on. Click one to load that list again, or the <strong>×</strong> on the row to forget the entry (the
 list itself belongs to whoever publishes it, so nothing is lost). Saved lists live in
