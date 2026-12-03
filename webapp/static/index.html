@@ -255,8 +255,7 @@
   </div>
 </footer>
 
-<aside class="rail" id="rail" hidden aria-label="Now playing">
-  <div class="video-surface" id="video-surface" hidden>
+<div class="video-surface" id="video-surface" hidden>
     <div class="video-grip" id="video-grip" title="Drag to move out of the rail — double-click to put it back" aria-hidden="true"></div>
     <video id="video" playsinline controls aria-label="Video player"></video>
     <button class="video-pip" id="video-pip" type="button" aria-label="Picture in picture" title="Picture in picture" hidden>
@@ -268,44 +267,7 @@
     <button class="video-close" id="video-close" type="button" aria-label="Close video">×</button>
   </div>
 
-  <div class="rail-now" id="rail-now" hidden>
-    <div class="rail-top">
-      <div class="rail-art" id="rail-art"></div>
-      <div class="rail-now-text">
-        <p class="rail-title" id="rail-title">Nothing playing</p>
-        <p class="rail-artist" id="rail-artist"></p>
-      </div>
-      <button class="rail-close" id="rail-close" type="button" aria-label="Hide the player card" title="Hide the player card">×</button>
-    </div>
-    <div class="rail-progress">
-      <input class="rail-seek" id="rail-seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Seek">
-      <div class="rail-times">
-        <span id="rail-clock">0:00</span>
-        <span id="rail-duration">0:00</span>
-      </div>
-    </div>
-    <div class="rail-controls">
-      <button class="rail-btn" id="rail-prev" type="button" aria-label="Previous track" title="Previous track">
-        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-          <path d="M19 5v14l-11-7z" fill="currentColor"/>
-          <rect x="5" y="5" width="2" height="14" rx="1" fill="currentColor"/>
-        </svg>
-      </button>
-      <button class="rail-btn rail-play" id="rail-play" type="button" aria-label="Play" title="Play / pause">
-        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-          <path id="rail-play-shape" d="M8 5.5v13l11-6.5z" fill="currentColor"/>
-        </svg>
-      </button>
-      <button class="rail-btn" id="rail-next" type="button" aria-label="Next track" title="Next track">
-        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-          <path d="M5 5v14l11-7z" fill="currentColor"/>
-          <rect x="17" y="5" width="2" height="14" rx="1" fill="currentColor"/>
-        </svg>
-      </button>
-    </div>
-  </div>
-
-  <section class="lyrics" id="lyrics" hidden aria-label="Lyrics">
+<section class="lyrics" id="lyrics" hidden aria-label="Lyrics">
     <div class="lyrics-head">
       <span class="lyrics-song">
         <span class="lyrics-title" id="lyrics-title">Lyrics</span>
@@ -324,7 +286,6 @@
     <p class="lyrics-status" id="lyrics-status" role="status" aria-live="polite"></p>
     <ol class="lyrics-lines" id="lyrics-lines"></ol>
   </section>
-</aside>
 
 <div class="pl-menu" id="playlist-menu" hidden role="dialog" aria-label="Add to a playlist">
   <p class="pl-menu-title" id="playlist-menu-title">Add to playlist</p>

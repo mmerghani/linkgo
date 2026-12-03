@@ -70,20 +70,7 @@ const videoEl = $("video");
 const videoSurface = $("video-surface");
 const videoGrip = $("video-grip");
 const videoPipButton = $("video-pip");
-const rail = $("rail");
-const railNow = $("rail-now");
-const railArt = $("rail-art");
-const railTitle = $("rail-title");
-const railArtist = $("rail-artist");
-const railClose = $("rail-close");
-const railSeek = $("rail-seek");
-const railClock = $("rail-clock");
-const railDuration = $("rail-duration");
-const railPlay = $("rail-play");
-const railPlayShape = $("rail-play-shape");
-const railPrev = $("rail-prev");
-const railNext = $("rail-next");
-let railCardHidden = false;
+
 const playButton = $("play");
 const playShape = $("play-shape");
 const prevButton = $("prev");
@@ -427,10 +414,10 @@ function stopPlaybackIfPlaying(paths) {
   audioEl.removeAttribute("src");
   videoEl.removeAttribute("src");
   videoSurface.hidden = true;
+  document.body.classList.remove("video-open");
   state.playing = null;
   nowTitle.textContent = "Nothing playing";
   nowMeta.textContent = "Pick something from the library";
-  paintRail();
   paintRowPlayState();
 }
 
@@ -641,9 +628,6 @@ function currentMedia() {
 function setTransport(playing) {
   playShape.setAttribute("d", playing ? PAUSE_ICON : PLAY_ICON);
   playButton.setAttribute("aria-label", playing ? "Pause" : "Play");
-  railPlayShape.setAttribute("d", playing ? PAUSE_ICON : PLAY_ICON);
-  railPlay.setAttribute("aria-label", playing ? "Pause" : "Play");
-  railPlay.title = playing ? "Pause" : "Play";
   paintRowPlayState();
 }
 
@@ -680,10 +664,8 @@ function startItem(item, autoplay = true, remember = true) {
   }
 
   videoSurface.hidden = item.kind !== "video";
-  if (item.kind === "video") dockVideoSurface();
-  railCardHidden = false;
+  document.body.classList.toggle("video-open", item.kind === "video");
   state.playing = item;
-  paintRail();
   loadLyrics(item);
 
   nowTitle.textContent = item.title;
@@ -1378,7 +1360,6 @@ function nudgeLyrics(step) {
 function setLyricsOpen(open) {
   lyricsPreferred = open;
   lyricsSection.hidden = !open;
-  paintRail();
   lyricsToggle.setAttribute("aria-pressed", String(open));
   lyricsToggle.setAttribute("aria-label", open ? "Hide lyrics" : "Show lyrics");
   lyricsToggle.disabled = !state.playing;
@@ -1427,7 +1408,6 @@ function paintLyrics(time) {
 
 function hideLyricsPanel() {
   lyricsSection.hidden = true;
-  paintRail();
   lyricsToggle.setAttribute("aria-pressed", "false");
   lyricsToggle.setAttribute("aria-label", "Show lyrics");
 }
@@ -1534,19 +1514,6 @@ function refreshClock() {
     seek.value = String(Math.round((media.currentTime / duration) * 1000));
   }
   paintLyrics(media.currentTime);
-  paintRailClock();
-}
-
-/* the rail's own clock and seek bar follow the same media as the bottom bar */
-function paintRailClock() {
-  const media = currentMedia();
-  const duration = media && Number.isFinite(media.duration) ? media.duration : 0;
-  const at = media ? media.currentTime : 0;
-  railClock.textContent = clockText(at);
-  railDuration.textContent = clockText(duration);
-  if (duration > 0 && document.activeElement !== railSeek) {
-    railSeek.value = String(Math.round((at / duration) * 1000));
-  }
 }
 
 [audioEl, videoEl].forEach((media) => {
@@ -2539,55 +2506,13 @@ $("quit").addEventListener("click", async () => {
 $("video-close").addEventListener("click", () => {
   videoEl.pause();
   videoSurface.hidden = true;
-  paintRail();
+  document.body.classList.remove("video-open");
 });
 
-/* ---------------------------------------------------------------- the rail */
-/* The rail is the right-hand column: the player card on top, lyrics under it. */
-function paintRailNow() {
-  const item = state.playing && state.playing.kind !== "video" && !railCardHidden ? state.playing : null;
-  railNow.hidden = !item;
-  if (!item) return;
-  paintRailClock();
-  railTitle.textContent = item.title;
-  railArtist.textContent = [item.artist, item.album].filter(Boolean).join(" — ") || item.name;
-  if (railArt.dataset.path !== item.path) {
-    railArt.dataset.path = item.path;
-    /* eager: it is the one picture in the column and it is always on screen */
-    railArt.innerHTML = item.cover
-      ? `<img src="/api/cover?path=${encodeURIComponent(item.path)}" alt="" decoding="async">`
-      : `<span class="rail-art-fallback">No cover</span>`;
-  }
-}
 
-function paintRail() {
-  const playing = Boolean(state.playing);
-  const cardShown =
-    playing &&
-    (state.playing.kind === "video" ? !videoSurface.hidden : !railCardHidden);
-  const open = cardShown || !lyricsSection.hidden;
-  rail.hidden = !open;
-  document.body.classList.toggle("rail-open", open);
-  paintRailNow();
-}
 
-railPlay.addEventListener("click", togglePlayback);
-railPrev.addEventListener("click", previousTrack);
-railNext.addEventListener("click", () => nextTrack());
-
-railSeek.addEventListener("input", () => {
-  const media = currentMedia();
-  if (!media || !Number.isFinite(media.duration) || media.duration <= 0) return;
-  media.currentTime = (Number(railSeek.value) / 1000) * media.duration;
-});
-
-railClose.addEventListener("click", () => {
-  railCardHidden = true;
-  paintRail();
-});
-
-/* The video card is docked in the rail. Dragging its grip floats it over the
-   page, and a double-click on the grip puts it back in the rail. */
+/* The clip floats in the top corner. Its grip moves it anywhere, and a
+   double-click on the grip puts it back in the corner. */
 let videoDrag = null;
 
 function clampVideoSpot(left, top) {
@@ -2606,23 +2531,22 @@ function moveVideoSurface(left, top) {
   videoSurface.style.top = `${spot.top}px`;
 }
 
-function floatVideoSurface() {
-  if (videoSurface.classList.contains("is-floating")) return;
+function startVideoDrag() {
   const rect = videoSurface.getBoundingClientRect();
-  videoSurface.classList.add("is-floating");
   videoSurface.style.left = `${Math.round(rect.left)}px`;
   videoSurface.style.top = `${Math.round(rect.top)}px`;
+  videoSurface.style.right = "auto";
 }
 
-function dockVideoSurface() {
-  videoSurface.classList.remove("is-floating");
+function resetVideoSpot() {
   videoSurface.style.left = "";
   videoSurface.style.top = "";
+  videoSurface.style.right = "";
 }
 
 videoGrip.addEventListener("pointerdown", (event) => {
   if (event.button !== 0) return;
-  floatVideoSurface();
+  startVideoDrag();
   const rect = videoSurface.getBoundingClientRect();
   videoDrag = {
     dx: event.clientX - rect.left,
@@ -2658,11 +2582,11 @@ function endVideoDrag(event) {
 
 videoGrip.addEventListener("pointerup", endVideoDrag);
 videoGrip.addEventListener("pointercancel", endVideoDrag);
-videoGrip.addEventListener("dblclick", dockVideoSurface);
+videoGrip.addEventListener("dblclick", resetVideoSpot);
 
-/* a narrower window must not leave a floated card off the edge */
+/* a narrower window must not leave the clip off the edge */
 window.addEventListener("resize", () => {
-  if (!videoSurface.classList.contains("is-floating")) return;
+  if (!videoSurface.style.left) return;
   moveVideoSurface(parseFloat(videoSurface.style.left), parseFloat(videoSurface.style.top));
 });
 
@@ -2678,8 +2602,8 @@ function paintPipButton() {
 
 videoEl.addEventListener("enterpictureinpicture", () => {
   videoSurface.hidden = true;
+  document.body.classList.remove("video-open");
   paintPipButton();
-  paintRail();
 });
 
 videoEl.addEventListener("leavepictureinpicture", () => {
@@ -2687,7 +2611,7 @@ videoEl.addEventListener("leavepictureinpicture", () => {
   if (!state.playing || state.playing.kind !== "video") return;
   if (!videoEl.getAttribute("src")) return;
   videoSurface.hidden = false;
-  paintRail();
+  document.body.classList.add("video-open");
 });
 
 /* No button at all in a browser that cannot do it. */
