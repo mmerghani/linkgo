@@ -3011,10 +3011,18 @@ this Mac, so it sees the same network, DNS and region limits you do, and with th
 channel's own list asked for. For HLS the page asks as well, because <code>hls.js</code> has to fetch the
 playlist itself; when the page is refused but the server is not, the relay is asked before the
 channel is judged — a 403 to the browser that the server can play is a working channel, not a dead
-one. Channels that answer nowhere get a struck-through name and <strong>no signal</strong>, and <strong>Hide dead</strong>
-takes them out of the list — the line above the picker counts what answered and what did not. The check runs 25 streams at a time with progress
-shown; a 286-channel list takes a few seconds. A check is a moment in time: streams come back and
-drop out, so <strong>Check again</strong> when a channel that used to work fails.</p>
+one. Channels that answer nowhere get a struck-through name and <strong>no signal</strong>, followed by what the check
+saw — <code>host not found</code>, <code>timed out</code>, <code>refused</code>, <code>HTTP 403</code>, <code>a web page</code> — because a list that has gone
+stale upstream and one this network cannot reach are different problems with different answers. The
+line above the picker counts the dead ones by reason too. A stream that fails the transient ways
+timed out, refused or cut off is asked once more before the row is called dead: a list is checked 25 at
+a time and a host can be full for a moment. <strong>Hide dead</strong> takes the dead rows out of the list.</p>
+<p>The check runs 25 streams at a time with progress shown; a 286-channel list takes a few seconds. A
+check is a moment in time: streams come back and drop out, so <strong>Check again</strong> when a channel that used
+to work fails.</p>
+<p>A line a list leaves as a placeholder instead of an address — <code>[NO PUBLIC STREAM]</code>, as Free-TV's lists
+write it — is skipped, not resolved against the playlist's own folder and offered as a channel that
+can only fail.</p>
 <p>Whole-catalogue lists are fine: a playlist file may be up to 64 MB, and a list with more than 100,000
 channels is cut at that point rather than refused — the line above the picker says when a list was cut,
 so a short count never looks complete when it is not. A saved chip's count is corrected the next time
