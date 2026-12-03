@@ -67,7 +67,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "76"
+UI_VERSION = "77"
 
 
 # --------------------------------------------------------------------------- #

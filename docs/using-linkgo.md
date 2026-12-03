@@ -116,17 +116,24 @@ at the old path; it is skipped when the playlist plays, and shows as "not in the
 ## Channels (IPTV lists)
 
 **Channels** — the third tab, beside **Paste a Link** and **Record a Tab** — takes a link to an `.m3u`
-or `.m3u8` playlist, the shape IPTV lists come in, and turns it into a picker: names from `#EXTINF`,
-groups from `group-title` (or `#EXTGRP`), logos from
-`tvg-logo`, relative stream addresses resolved against the playlist's own URL. Click a channel and it
-plays in the floating player, with **LIVE** in the clock and seeking switched off because a live
+or `.m3u8` playlist, the shape IPTV lists come in, and lays it out as a screen of its own: a rail of
+saved lists and groups down the left, a grid of channel cards on the right. Each card carries the
+channel's name from `#EXTINF`, its groups from `group-title` (or `#EXTGRP`) and its logo from
+`tvg-logo`, and relative stream addresses are resolved against the playlist's own URL. Click a card
+and it plays in the floating player, with **LIVE** in the clock and seeking switched off because a live
 stream has nothing to seek to. A `group-title` of `Movies;Series` counts as both groups, so the group
-menu lists real groups with how many channels each holds, and the filter box matches names and groups
-alike — 400 matches are drawn at a time, so narrow the filter to reach the rest.
+rail lists real groups with how many channels each holds, and the search box matches names and groups
+alike — 400 matches are drawn at a time, so narrow the search to reach the rest.
 
-Lists can be kept: give one a name and press **Save list**, and it appears as a chip above the
-address field from then on. Click a chip to load that list again, or the **×** on it to forget the
-entry (the list itself belongs to whoever publishes it, so nothing is lost). Saved lists live in
+The tab is a room of its own, not a corner of the library: while **Channels** is open the library, the
+panels that belong to it and the buttons that act on it — **Import from Downloads**, **Folders**,
+**Duplicates**, **Playlists**, **Show Folder** — are out of the page, and **Quit Linkgo** stays. They
+come back exactly as they were, with their filters, selection and scroll where you left them, on the
+other two tabs; nothing about the library changes or is rebuilt.
+
+Lists can be kept: give one a name and press **Save list**, and it appears under **Saved lists** in the
+rail from then on. Click one to load that list again, or the **×** on the row to forget the entry (the
+list itself belongs to whoever publishes it, so nothing is lost). Saved lists live in
 `~/Library/Application Support/Linkgo/channels.json`, and the tab reopens on the list you used last.
 
 Nothing is downloaded and nothing joins the library: a stream stays a stream, so it has no cover art,
@@ -137,8 +144,8 @@ well — except in Safari, whose own player is used instead.
 Many streams only answer a request that looks the way their provider expects. Lists say so in
 `#EXTVLCOPT` lines — `http-user-agent` and `http-referrer` — and Xtream lists in an `#EXTHTTP` object;
 Linkgo reads those and keeps them with the channel. A browser cannot send them, so such a channel
-plays through the local server instead: **via relay** on the row means Linkgo fetched the stream and
-handed it to the player from its own address. The relay also takes over for any channel the page is
+plays through the local server instead: **via relay** under the channel's name means Linkgo fetched the
+stream and handed it to the player from its own address. The relay also takes over for any channel the page is
 not allowed to fetch but the server is — the ones that answer `curl` with a clean 200 and the browser
 with a 403. Child playlists, segments, init sections and AES keys all come back through it too, so a
 stream never has to be reachable from the page itself. Only `User-Agent`, `Referer` and `Origin` are
@@ -159,9 +166,9 @@ channel is judged — a 403 to the browser that the server can play is a working
 one. Channels that answer nowhere get a struck-through name and **no signal**, followed by what the check
 saw — `host not found`, `timed out`, `refused`, `HTTP 403`, `a web page` — because a list that has gone
 stale upstream and one this network cannot reach are different problems with different answers. The
-line above the picker counts the dead ones by reason too. A stream that fails the transient ways
-timed out, refused or cut off is asked once more before the row is called dead: a list is checked 25 at
-a time and a host can be full for a moment. **Hide dead** takes the dead rows out of the list.
+line under the list's name counts the dead ones by reason too. A stream that fails the transient ways
+timed out, refused or cut off is asked once more before the card is called dead: a list is checked 25 at
+a time and a host can be full for a moment. **Hide dead** takes the dead cards out of the grid.
 
 The check runs 25 streams at a time with progress shown; a 286-channel list takes a few seconds. A
 check is a moment in time: streams come back and drop out, so **Check again** when a channel that used

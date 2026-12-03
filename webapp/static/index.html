@@ -164,25 +164,41 @@
     <p class="record-status" id="record-status" role="status" aria-live="polite"></p>
   </section>
 
-  <section class="intake" id="channels-surface" role="tabpanel" aria-labelledby="surface-channels-tab" hidden>
-    <h1 id="channels-heading">Channels</h1>
-    <p class="field-label" id="channels-note">Paste a link to an .m3u or .m3u8 playlist. A channel plays from its own stream in the floating player — nothing is downloaded and nothing joins the library.</p>
-    <ul class="ch-saved" id="channels-saved" hidden aria-label="Saved lists"></ul>
-    <form class="channels-form" id="channels-form" novalidate>
-      <input id="channels-url" type="text" autocomplete="off" spellcheck="false" placeholder="https://example.com/playlist.m3u" aria-label="Playlist link">
-      <button class="primary" id="channels-load" type="submit">Load list</button>
-    </form>
-    <div class="ch-save">
-      <input id="channels-name" type="text" maxlength="80" autocomplete="off" placeholder="Name this list, then save it" aria-label="Name for this list">
-      <button class="ghost" id="channels-save" type="button" disabled>Save list</button>
+  <section class="intake channels" id="channels-surface" role="tabpanel" aria-labelledby="surface-channels-tab" hidden>
+    <div class="ch-layout">
+      <aside class="ch-rail" aria-label="Lists and groups">
+        <div class="ch-rail-block">
+          <p class="ch-rail-cap">Saved lists</p>
+          <ul class="ch-saved" id="channels-saved" hidden aria-label="Saved lists"></ul>
+          <form class="ch-add" id="channels-form" novalidate>
+            <input id="channels-url" type="text" autocomplete="off" spellcheck="false" placeholder="Playlist link" aria-label="Playlist link">
+            <button id="channels-load" type="submit">Load list</button>
+          </form>
+          <div class="ch-save">
+            <input id="channels-name" type="text" maxlength="80" autocomplete="off" placeholder="Name this list" aria-label="Name for this list">
+            <button id="channels-save" type="button" disabled>Save list</button>
+          </div>
+        </div>
+        <div class="ch-rail-block">
+          <p class="ch-rail-cap">Groups</p>
+          <ul class="ch-groups" id="channels-groups" hidden aria-label="Filter by group"></ul>
+        </div>
+      </aside>
+      <div class="ch-main">
+        <div class="ch-head">
+          <div class="ch-title">
+            <h1 id="channels-heading">Channels</h1>
+            <p class="field-label" id="channels-note">Paste a link to an .m3u or .m3u8 playlist. A channel plays from its own stream in the floating player — nothing is downloaded and nothing joins the library.</p>
+          </div>
+          <div class="ch-tools">
+            <input id="channels-filter" type="search" placeholder="Search channels" aria-label="Search channels">
+            <button class="ghost" id="channels-check" type="button" disabled>Check streams</button>
+            <label class="ch-toggle" id="channels-hide-wrap" hidden><input type="checkbox" id="channels-hide"> Hide dead</label>
+          </div>
+        </div>
+        <ul class="ch-list" id="channels-list"></ul>
+      </div>
     </div>
-    <div class="channels-tools">
-      <input id="channels-filter" type="search" placeholder="Filter channels" aria-label="Filter channels">
-      <select id="channels-group" aria-label="Filter by group" hidden><option value="">All groups</option></select>
-      <button class="ghost" id="channels-check" type="button" disabled>Check streams</button>
-      <label class="ch-toggle" id="channels-hide-wrap" hidden><input type="checkbox" id="channels-hide"> Hide dead</label>
-    </div>
-    <ul class="ch-list" id="channels-list"></ul>
   </section>
 
   <section class="library" aria-labelledby="library-heading">

@@ -109,7 +109,8 @@ const channelsNote = $("channels-note");
 const channelsForm = $("channels-form");
 const channelsUrl = $("channels-url");
 const channelsFilter = $("channels-filter");
-const channelsGroup = $("channels-group");
+const channelsGroups = $("channels-groups");
+const channelsHeading = $("channels-heading");
 const channelsSaved = $("channels-saved");
 const channelsName = $("channels-name");
 const channelsSave = $("channels-save");
@@ -2077,6 +2078,11 @@ function showSurface(name) {
   pasteTagline.hidden = target !== "paste";
   recorderSection.hidden = target !== "record";
   channelsSurface.hidden = target !== "channels";
+  // The Channels tab is its own room: the library, the panels that belong to it
+  // and the masthead buttons that act on it leave the page while it is open,
+  // and come back exactly as they were on the other two tabs. Nothing here
+  // touches the library's state — it simply is not drawn.
+  document.body.classList.toggle("channels-mode", target === "channels");
   surfaceTabs.forEach((tab) => {
     const on = tab.dataset.surface === target;
     tab.classList.toggle("is-on", on);
@@ -2742,13 +2748,14 @@ function renderChannels() {
           }
           <span class="ch-lines">
             <span class="ch-name">${escapeHtml(channel.name)}</span>
-            <span class="ch-group">${escapeHtml((channel.groups || []).join(" · ") || "Ungrouped")}${
+            <span class="ch-group">${escapeHtml((channel.groups || []).join(" · ") || "Ungrouped")}</span>
+            ${
               dead
-                ? `<span class="ch-dead">no signal${why ? ` · ${escapeHtml(why)}` : ""}</span>`
+                ? `<span class="ch-state">no signal${why ? ` · ${escapeHtml(why)}` : ""}</span>`
                 : relayed
-                ? '<span class="ch-via">via relay</span>'
+                ? '<span class="ch-state">via relay</span>'
                 : ""
-            }</span>
+            }
           </span>
         </button>
       </li>`;
@@ -2769,13 +2776,22 @@ function paintChannelGroups() {
     (channel.groups || []).forEach((group) => counts.set(group, (counts.get(group) || 0) + 1));
   });
   const groups = Array.from(counts.keys()).sort((a, b) => a.localeCompare(b));
-  channelsGroup.hidden = groups.length === 0;
-  channelsGroup.innerHTML = ['<option value="">All groups</option>']
-    .concat(
-      groups.map(
-        (group) =>
-          `<option value="${escapeHtml(group)}"${group === state.channelGroup ? " selected" : ""}>${escapeHtml(group)} (${counts.get(group)})</option>`
-      )
+  channelsGroups.hidden = groups.length === 0;
+  if (!groups.length) {
+    channelsGroups.innerHTML = "";
+    return;
+  }
+  const rows = [{ value: "", label: "All channels", count: state.channels.length }].concat(
+    groups.map((group) => ({ value: group, label: group, count: counts.get(group) }))
+  );
+  channelsGroups.innerHTML = rows
+    .map(
+      (row) => `
+      <li>
+        <button class="ch-group-row${row.value === state.channelGroup ? " is-on" : ""}" type="button" data-group="${encodeURIComponent(row.value)}">
+          <span>${escapeHtml(row.label)}</span><span class="ch-count">${row.count.toLocaleString()}</span>
+        </button>
+      </li>`
     )
     .join("");
 }
@@ -2801,6 +2817,8 @@ async function loadChannels(url) {
       /* storage can be off; the list simply is not remembered */
     }
     state.channelUrl = url;
+    const savedRow = state.channelLists.find((row) => row.url === url);
+    channelsHeading.textContent = savedRow ? savedRow.name : channelNameFromUrl(url);
     channelsSave.disabled = false;
     channelsCheck.disabled = false;
     channelsCheck.textContent = "Check streams";
@@ -2830,6 +2848,7 @@ async function loadChannels(url) {
   } catch (err) {
     state.channels = [];
     state.channelUrl = "";
+    channelsHeading.textContent = "Channels";
     channelsSave.disabled = true;
     channelsCheck.disabled = true;
     paintChannelGroups();
@@ -3019,8 +3038,11 @@ channelsFilter.addEventListener("input", () => {
   renderChannels();
 });
 
-channelsGroup.addEventListener("change", () => {
-  state.channelGroup = channelsGroup.value;
+channelsGroups.addEventListener("click", (event) => {
+  const row = event.target.closest(".ch-group-row");
+  if (!row) return;
+  state.channelGroup = decodeURIComponent(row.dataset.group || "");
+  paintChannelGroups();
   renderChannels();
 });
 

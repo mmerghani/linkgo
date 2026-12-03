@@ -2101,55 +2101,218 @@ input[type="range"] {
 
 /* ---------------------------------------------------------------- channels */
 
-.channels-form {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin: 0;
+/* The Channels tab is its own room: while it is open the library, the panels
+   that belong to it and the masthead buttons that act on it are taken out of
+   the page. Nothing about them changes — they simply are not drawn, and the
+   library is back, exactly as it was, on the other two tabs. */
+body.channels-mode .library,
+body.channels-mode .imports,
+body.channels-mode .readout-actions .ghost:not(#quit) { display: none; }
+
+.ch-layout {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+  margin-top: 4px;
 }
 
-.channels-form input {
-  flex: 1 1 320px;
+.ch-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  position: sticky;
+  top: 84px;
+}
+
+.ch-rail-block { display: flex; flex-direction: column; gap: 4px; }
+
+.ch-rail-cap {
+  margin: 0 0 4px;
+  padding: 0 10px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* saved lists: rows in the rail, the open one picked out by its fill */
+.ch-saved {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ch-saved[hidden] { display: none; }
+
+.ch-saved-chip { display: flex; align-items: center; border-radius: var(--r-sm); }
+.ch-saved-chip.is-on { background: var(--card); }
+
+.ch-saved-open {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: 1;
   min-width: 0;
   font: inherit;
-  color: var(--text);
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--hairline);
+  font-size: 13px;
+  color: var(--muted-strong);
+  background: none;
+  border: 0;
   border-radius: var(--r-sm);
-  padding: 12px 14px;
+  padding: 7px 8px 7px 10px;
+  cursor: pointer;
+  text-align: left;
 }
 
-.channels-form input:focus-visible {
-  outline: 2px solid var(--green);
-  outline-offset: 1px;
+.ch-saved-open > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.channels-form .primary { flex: none; }
+.ch-saved-open:hover { color: var(--text); background: var(--card-hover); }
+.ch-saved-chip.is-on .ch-saved-open { color: var(--text); font-weight: 600; }
+.ch-saved-count { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 
-.channels-tools {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin: 14px 0 10px;
-}
-
-.channels-tools input,
-.channels-tools select {
+/* the × only shows on the row you are on, so the rail stays quiet */
+.ch-saved-remove {
   font: inherit;
   font-size: 13px;
+  line-height: 1;
+  color: transparent;
+  background: none;
+  border: 0;
+  border-radius: var(--r-xs);
+  padding: 6px 8px;
+  cursor: pointer;
+}
+
+.ch-saved-chip:hover .ch-saved-remove,
+.ch-saved-remove:focus-visible { color: var(--muted); }
+.ch-saved-remove:hover { color: var(--text); background: var(--card-hover); }
+
+/* loading a list lives in the rail too, quiet and out of the way */
+.ch-add,
+.ch-save {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 10px 0;
+}
+
+.ch-add input,
+.ch-save input {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  font-size: 12.5px;
   color: var(--text);
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.05);
   border: 1px solid var(--hairline);
   border-radius: var(--r-sm);
   padding: 8px 10px;
 }
 
-.channels-tools input { flex: 1 1 220px; min-width: 0; }
-.channels-tools select { max-width: 240px; }
-.channels-tools [hidden] { display: none; }
-.channels-tools .ghost { flex: none; font-size: 13px; padding: 8px 12px; }
+.ch-add input:focus-visible,
+.ch-save input:focus-visible {
+  outline: none;
+  border-color: var(--hairline-strong);
+}
+
+.ch-add button,
+.ch-save button {
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--muted-strong);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-pill);
+  padding: 7px 12px;
+  cursor: pointer;
+}
+
+.ch-add button:hover,
+.ch-save button:hover { color: var(--text); background: var(--card-hover); }
+.ch-save button:disabled { opacity: 0.45; cursor: default; }
+
+/* groups: the same rows, each with how many channels it holds */
+.ch-groups {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.ch-groups[hidden] { display: none; }
+
+.ch-group-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  font: inherit;
+  font-size: 13px;
+  color: var(--muted-strong);
+  background: none;
+  border: 0;
+  border-radius: var(--r-sm);
+  padding: 6px 10px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.ch-group-row:hover { background: var(--card-hover); color: var(--text); }
+.ch-group-row.is-on { background: var(--card); color: var(--text); font-weight: 600; }
+.ch-group-row .ch-count { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* the list itself */
+.ch-main { min-width: 0; }
+
+.ch-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 0 0 18px;
+}
+
+.ch-head h1 {
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin: 0 0 4px;
+}
+
+.ch-head .field-label { margin: 0; max-width: 62ch; }
+
+.ch-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ch-tools [hidden] { display: none; }
+
+.ch-tools input[type="search"] {
+  width: 200px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-pill);
+  padding: 8px 12px;
+}
+
+.ch-tools input[type="search"]:focus-visible { outline: none; border-color: var(--hairline-strong); }
+.ch-tools .ghost { flex: none; font-size: 13px; padding: 8px 14px; }
 
 .ch-toggle {
   display: inline-flex;
@@ -2164,43 +2327,43 @@ input[type="range"] {
 .ch-toggle[hidden] { display: none; }
 .ch-toggle input { accent-color: var(--green); margin: 0; }
 
-.ch-row.is-dead { opacity: 0.5; }
-.ch-row.is-dead .ch-name { text-decoration: line-through; text-decoration-thickness: 1px; }
-.ch-dead { margin-left: 6px; font-size: 11px; color: var(--danger); }
-.ch-via { margin-left: 6px; font-size: 11px; color: var(--muted); }
-
+/* a grid of cards: logo, name, group, and what the last check said */
 .ch-list {
   list-style: none;
   margin: 0;
   padding: 0;
-  max-height: 296px;
-  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 10px;
 }
 
 .ch-row {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
   width: 100%;
-  padding: 8px 6px;
+  height: 100%;
   font: inherit;
   font-size: 13px;
   color: inherit;
   text-align: left;
-  background: transparent;
-  border: 0;
-  border-bottom: 1px solid var(--hairline);
+  background: var(--card);
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  padding: 12px;
   cursor: pointer;
 }
 
-.ch-row:hover { background: rgba(255, 255, 255, 0.05); }
-.ch-row.is-playing .ch-name { color: var(--green); }
+.ch-row:hover { background: var(--card-hover); }
+.ch-row.is-playing { border-color: var(--hairline-strong); background: var(--card-hover); }
+.ch-row.is-playing .ch-name { font-weight: 700; }
 
 .ch-logo {
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
   flex: none;
-  border-radius: 6px;
+  border-radius: 10px;
   object-fit: contain;
   background: rgba(255, 255, 255, 0.06);
 }
@@ -2210,91 +2373,35 @@ input[type="range"] {
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+  width: 100%;
 }
 
 .ch-name,
-.ch-group {
+.ch-group,
+.ch-state {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.ch-name { font-weight: 500; }
+.ch-name { font-weight: 600; }
 .ch-group { font-size: 11.5px; color: var(--muted); }
-.ch-empty { padding: 12px 4px; color: var(--muted); font-size: 12.5px; }
+.ch-state { font-size: 11px; color: var(--muted); }
 
-.ch-save {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin: 10px 0 0;
-}
+.ch-row.is-dead { opacity: 0.55; }
+.ch-row.is-dead .ch-name { text-decoration: line-through; text-decoration-thickness: 1px; }
+.ch-row.is-dead .ch-state { color: var(--danger); }
 
-.ch-save input {
-  flex: 1 1 260px;
-  min-width: 0;
-  font: inherit;
-  font-size: 13px;
-  color: var(--text);
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--hairline);
-  border-radius: var(--r-sm);
-  padding: 9px 12px;
-}
-
-.ch-save input:focus-visible {
-  outline: 2px solid var(--green);
-  outline-offset: 1px;
-}
-
-.ch-saved {
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0 0 14px;
-  padding: 0;
-}
-
-.ch-saved[hidden] { display: none; }
-
-.ch-saved-chip {
-  display: inline-flex;
-  align-items: center;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--hairline);
-  border-radius: 999px;
-  overflow: hidden;
-}
-
-.ch-saved-chip.is-on { border-color: var(--green); }
-
-.ch-saved-open {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font: inherit;
-  font-size: 12.5px;
-  color: var(--text);
-  background: none;
-  border: 0;
-  padding: 7px 4px 7px 12px;
-  cursor: pointer;
-}
-
-.ch-saved-open:hover { color: var(--green); }
-.ch-saved-count { color: var(--muted); font-size: 11.5px; }
-
-.ch-saved-remove {
-  font: inherit;
-  font-size: 14px;
-  line-height: 1;
+.ch-empty {
+  grid-column: 1 / -1;
+  padding: 12px 4px;
   color: var(--muted);
-  background: none;
-  border: 0;
-  padding: 6px 10px 6px 6px;
-  cursor: pointer;
+  font-size: 12.5px;
 }
 
-.ch-saved-remove:hover { color: var(--text); background: rgba(255, 255, 255, 0.08); }
+@media (max-width: 900px) {
+  .ch-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .ch-rail { position: static; }
+  .ch-tools input[type="search"] { width: 100%; }
+}

@@ -67,8 +67,10 @@ video that carries no artwork shows a frame from the clip instead of a grey plac
   and play through as a set, so next/previous and repeat follow the list, not the whole library, and
   each one saves into `~/Music` as an `.m3u8` for VLC or any player that reads playlists.
 - The **Channels** tab, beside Paste a Link and Record a Tab, loads an IPTV `.m3u`/`.m3u8` link into
-  a picker — names, groups, logos, a filter — and plays the stream in the floating player with LIVE in
-  the clock. Lists can be named and saved as chips (`channels.json`) and reopened from there. Nothing is
+  a screen of its own — a rail of saved lists and groups, a grid of cards with names, groups and logos,
+  and a search box — and plays the stream in the floating player with LIVE in the clock. While it is
+  open the library and its masthead buttons step aside; they come back untouched on the other tabs.
+  Lists can be named and saved in the rail (`channels.json`) and reopened from there. Nothing is
   downloaded and nothing joins the library. **Check streams** marks the ones that no longer answer and says why
   (**no signal · host not found**; **Hide dead** removes them), and HLS plays through `hls.js`, fetched once, except in Safari. Channels
   that ask for their own `User-Agent` or `Referer` in `#EXTVLCOPT` — or that refuse the browser but
