@@ -68,6 +68,7 @@ const audioEl = $("audio");
 const videoEl = $("video");
 const videoSurface = $("video-surface");
 const videoGrip = $("video-grip");
+const videoPipButton = $("video-pip");
 const playButton = $("play");
 const playShape = $("play-shape");
 const prevButton = $("prev");
@@ -2606,15 +2607,40 @@ window.addEventListener("resize", () => {
 /* The system picture-in-picture window already shows the clip and carries its
    own close button, so the big panel steps aside while the clip is in there and
    comes back if that little window is closed. */
+function paintPipButton() {
+  const poppedOut = document.pictureInPictureElement === videoEl;
+  const label = poppedOut ? "Close picture in picture" : "Picture in picture";
+  videoPipButton.setAttribute("aria-label", label);
+  videoPipButton.title = label;
+}
+
 videoEl.addEventListener("enterpictureinpicture", () => {
   videoSurface.hidden = true;
+  paintPipButton();
 });
 
 videoEl.addEventListener("leavepictureinpicture", () => {
+  paintPipButton();
   if (!state.playing || state.playing.kind !== "video") return;
   if (!videoEl.getAttribute("src")) return;
   videoSurface.hidden = false;
   restoreVideoSpot();
+});
+
+/* No button at all in a browser that cannot do it. */
+if (document.pictureInPictureEnabled) videoPipButton.hidden = false;
+
+videoPipButton.addEventListener("click", async () => {
+  try {
+    if (document.pictureInPictureElement === videoEl) {
+      await document.exitPictureInPicture();
+    } else {
+      await videoEl.requestPictureInPicture();
+    }
+  } catch (err) {
+    flash("That clip could not pop out into picture in picture.");
+  }
+  paintPipButton();
 });
 
 window.addEventListener("focus", loadLibrary);

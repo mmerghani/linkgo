@@ -42,9 +42,9 @@ too, and anything Linkgo downloads appears without a refresh.
   see just the files whose tags or artwork still need work.
 - Click a row to play it; videos open in a floating player instead of the audio bar. Drag the
   dotted grip above the clip to put the window wherever you like — it opens in that spot next time,
-  and a double-click on the grip sends it back to its corner. If you pop the clip into your
-  system's picture-in-picture window, this panel gets out of the way and comes back when that
-  little window is closed.
+  and a double-click on the grip sends it back to its corner. The button at the top-left of the
+  window pops the clip into your system's picture-in-picture window; the panel gets out of the way
+  while it plays there, and comes back when that little window is closed.
 - A video with no artwork of its own shows a frame from the clip as its cover (taken about a tenth
   of the way in, so title cards and fades are skipped). Those frames are cached in
   `~/Library/Application Support/Linkgo/covers` and never change the file.

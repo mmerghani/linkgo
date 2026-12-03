@@ -1268,10 +1268,10 @@ textarea#links:focus {
   background: #000;
 }
 
-.video-close {
+.video-close,
+.video-pip {
   position: absolute;
   top: -12px;
-  right: -12px;
   width: 30px;
   height: 30px;
   display: grid;
@@ -1284,6 +1284,14 @@ textarea#links:focus {
   border-radius: 50%;
   cursor: pointer;
 }
+
+.video-close { right: -12px; }
+
+.video-pip { left: -12px; }
+
+.video-pip[hidden] { display: none; }
+
+.video-pip:hover { background: #ffffff; }
 
 /* a floating bar pinned to the bottom, but never wider than it needs to be:
    on a wide monitor the controls stay within reach instead of stretching
