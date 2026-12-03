@@ -67,7 +67,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "80"
+UI_VERSION = "83"
 
 
 # --------------------------------------------------------------------------- #
@@ -1683,6 +1683,114 @@ def delete_channel_list(list_id: str) -> dict:
             raise HTTPException(status_code=404, detail="That saved list is gone.")
         save_channel_lists([row for row in rows if row["id"] != list_id])
     return {"ok": True}
+
+
+# One search across the lists you have kept.
+#
+# A saved list is only a name and an address, so searching all of them means
+# reading each one. They are read once and kept in memory for a while, and the
+# search scans what was kept: a query then costs a string scan, not seven
+# downloads, and a list you never opened can still be searched.
+
+SEARCH_CACHE_TTL = 900
+SEARCH_MAX = 500
+SEARCH_CACHE: Dict[str, dict] = {}
+SEARCH_LOCK = threading.Lock()
+
+
+def _indexed_list(link: str) -> Optional[dict]:
+    with SEARCH_LOCK:
+        entry = SEARCH_CACHE.get(link)
+        if entry and time.monotonic() - entry["at"] < SEARCH_CACHE_TTL:
+            return entry
+    return None
+
+
+def _channel_matches(channel: dict, query: str) -> bool:
+    if query in str(channel.get("name") or "").lower():
+        return True
+    return any(query in str(group).lower() for group in channel.get("groups") or [])
+
+
+@app.post("/api/channels/index")
+def index_channel_lists() -> dict:
+    """Read every saved list once, so one search can look inside all of them.
+
+    A list that will not read is reported and skipped: one address that has gone
+    dead should not take the search down with it. Reading a list here is what a
+    load does anyway, so its streams are admitted to the relay as usual.
+    """
+    with CHANNELS_LOCK:
+        saved = load_channel_lists()
+    lists: List[dict] = []
+    for row in saved:
+        entry = _indexed_list(row["url"])
+        error = ""
+        if entry is None:
+            try:
+                rows, _truncated = _read_channels(row["url"])
+            except HTTPException as exc:
+                error = str(exc.detail)
+                rows = []
+            if not error:
+                entry = {
+                    "name": row["name"],
+                    "url": row["url"],
+                    "rows": rows,
+                    "at": time.monotonic(),
+                }
+                with SEARCH_LOCK:
+                    SEARCH_CACHE[row["url"]] = entry
+        lists.append(
+            {
+                "id": row["id"],
+                "name": row["name"],
+                "count": len(entry["rows"]) if entry else 0,
+                "error": error,
+            }
+        )
+    return {"lists": lists, "total": sum(item["count"] for item in lists)}
+
+
+@app.get("/api/channels/search")
+def search_channels(q: str = "", limit: int = SEARCH_MAX) -> dict:
+    """Look for a channel in every saved list at once.
+
+    Results carry the list they came from, and their addresses are admitted to
+    the relay: each one belongs to a list you chose to keep, so a channel found
+    in a list you have not opened this session still plays.
+    """
+    query = q.strip().lower()
+    if not query:
+        return {"query": "", "total": 0, "channels": [], "lists": []}
+    limit = max(1, min(int(limit), SEARCH_MAX))
+    with CHANNELS_LOCK:
+        saved = load_channel_lists()
+    matches: List[dict] = []
+    lists: List[dict] = []
+    total = 0
+    for row in saved:
+        entry = _indexed_list(row["url"])
+        found = 0
+        if entry:
+            for channel in entry["rows"]:
+                if not _channel_matches(channel, query):
+                    continue
+                found += 1
+                total += 1
+                if len(matches) < limit:
+                    matches.append({**channel, "list": row["name"], "listId": row["id"]})
+        lists.append(
+            {
+                "id": row["id"],
+                "name": row["name"],
+                "count": found,
+                "indexed": bool(entry),
+            }
+        )
+    for channel in matches:
+        _allow_stream(channel["url"])
+    return {"query": query, "total": total, "channels": matches, "lists": lists}
 
 
 # Favourites: the channels you keep, in the order you keep them.

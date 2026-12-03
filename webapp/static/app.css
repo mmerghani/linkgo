@@ -2321,6 +2321,13 @@ body.channels-mode .readout-actions .ghost:not(#quit) { display: none; }
 .ch-tools input[type="search"]:focus-visible { outline: none; border-color: var(--hairline-strong); }
 .ch-tools .ghost { flex: none; font-size: 13px; padding: 8px 14px; }
 
+/* "All lists" is green only while it is on, like every other thing you act on. */
+.ch-tools .ch-scope[aria-pressed="true"] {
+  color: var(--green);
+  border-color: rgba(30, 215, 96, 0.45);
+  background: rgba(30, 215, 96, 0.1);
+}
+
 .ch-toggle {
   display: inline-flex;
   align-items: center;

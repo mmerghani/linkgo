@@ -125,6 +125,20 @@ stream has nothing to seek to. A `group-title` of `Movies;Series` counts as both
 rail lists real groups with how many channels each holds, and the search box matches names and groups
 alike — 400 matches are drawn at a time, so narrow the search to reach the rest.
 
+Next to the search box, **All lists** searches every list you have saved at the same time, not only
+the one that is loaded. The lists are read once, when you switch it on, and kept in memory for a
+quarter of an hour, so typing a query then scans what was read instead of downloading seven playlists
+again; the list you have open is searched in the page and appears first, and each result says which
+list it came from. Choosing a group or **Favourites** in the rail goes back to the loaded list, and so
+does switching **All lists** off.
+
+The screen works from the keyboard as well as the mouse: with nothing playing, the arrow keys move
+between cards — left and right along the row, up and down to the same column — and Enter plays the
+focused channel. While a channel is playing, left and right change channel in the order the grid
+shows, wrapping at the end, and the arrows no longer seek — there is nothing to seek in a live
+stream. The previous and next buttons beside **Play** do the same, and read **Previous channel** and
+**Next channel** while a stream is on.
+
 The tab is a room of its own, not a corner of the library: while **Channels** is open the library, the
 panels that belong to it and the buttons that act on it — **Import from Downloads**, **Folders**,
 **Duplicates**, **Playlists**, **Show Folder** — are out of the page, and **Quit Linkgo** stays. They
@@ -168,8 +182,9 @@ stream never has to be reachable from the page itself. Only `User-Agent`, `Refer
 forwarded, other headers a list asks for are ignored, and every address is still fetched by this Mac
 on the connection you already have.
 
-The relay fetches only addresses a playlist actually named: the channels of a list you loaded, and
-whatever a playlist it served points at — child playlists, segments, init sections and keys. The page
+The relay fetches only addresses a playlist actually named: the channels of a list you loaded, the
+channels of a list you saved (an all-lists search admits the rows it finds), and whatever a playlist it
+served points at — child playlists, segments, init sections and keys. The page
 cannot hand it an address of its own choosing, so a script that found its way into the page could not
 use it to reach this Mac's own services or a device on your network. The list itself is trusted for
 what it lists, of course: a stream address is fetched because the playlist said so.

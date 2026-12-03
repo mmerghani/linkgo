@@ -32,6 +32,10 @@ const state = {
   favorites: [], // your channels, in your order: {id, url, name, group, logo, h}
   channelFavOnly: false,
   favEditing: false,
+  channelAllLists: false, // one search across every saved list
+  channelFound: [], // matches from the lists that are not the loaded one
+  channelFoundTotal: 0,
+  channelIndex: null, // what the server read when the search was switched on
 };
 
 const $ = (id) => document.getElementById(id);
@@ -108,6 +112,7 @@ const playlistMenuForm = $("playlist-menu-form");
 const playlistMenuName = $("playlist-menu-name");
 const channelsSurface = $("channels-surface");
 const channelsList = $("channels-list");
+const channelsScope = $("channels-scope");
 const channelsNote = $("channels-note");
 const channelsForm = $("channels-form");
 const channelsUrl = $("channels-url");
@@ -706,6 +711,10 @@ function startItem(item, autoplay = true, remember = true) {
   playButton.disabled = false;
   prevButton.disabled = false;
   nextButton.disabled = false;
+  prevButton.setAttribute("aria-label", "Previous track");
+  prevButton.title = "Previous track";
+  nextButton.setAttribute("aria-label", "Next track");
+  nextButton.title = "Next track";
   seek.disabled = false;
 
   hookAnalyser(media);
@@ -1605,8 +1614,20 @@ seek.addEventListener("input", () => {
 });
 
 playButton.addEventListener("click", togglePlayback);
-prevButton.addEventListener("click", previousTrack);
-nextButton.addEventListener("click", () => nextTrack());
+prevButton.addEventListener("click", () => {
+  if (state.playing && state.playing.streaming) {
+    stepChannel(-1);
+    return;
+  }
+  previousTrack();
+});
+nextButton.addEventListener("click", () => {
+  if (state.playing && state.playing.streaming) {
+    stepChannel(1);
+    return;
+  }
+  nextTrack();
+});
 
 shuffleButton.addEventListener("click", () => {
   state.shuffle = !state.shuffle;
@@ -1639,6 +1660,13 @@ document.addEventListener("keydown", (event) => {
   if (event.key === " ") {
     event.preventDefault();
     togglePlayback();
+    return;
+  }
+
+  /* A live stream has nothing to seek, so the arrows change channel instead. */
+  if (state.playing && state.playing.streaming) {
+    event.preventDefault();
+    stepChannel(event.key === "ArrowRight" ? 1 : -1);
     return;
   }
 
@@ -2685,8 +2713,14 @@ function playChannel(channel) {
   nowMeta.textContent = channel.group || "Live stream";
   playButton.disabled = false;
   seek.disabled = true;
-  prevButton.disabled = true;
-  nextButton.disabled = true;
+  // Next to play, the arrows walk the channels on screen rather than a queue.
+  const zappable = visibleChannelRows().length > 1;
+  prevButton.disabled = !zappable;
+  nextButton.disabled = !zappable;
+  prevButton.setAttribute("aria-label", "Previous channel");
+  prevButton.title = "Previous channel";
+  nextButton.setAttribute("aria-label", "Next channel");
+  nextButton.title = "Next channel";
   clock.textContent = "LIVE";
   setTransport(true);
   renderChannels();
@@ -2722,6 +2756,135 @@ function channelIsDead(channel) {
   return state.channelHealth[channel.url] === false;
 }
 
+/* --------------------------------------------------------------- all lists
+   One search can look in every saved list. The list you have loaded is searched
+   here, in the page, where its channels already are; the others are read once by
+   the server and searched there, so a query never downloads a big playlist again.
+   A channel found that way plays through the relay like any other: the server
+   admits the addresses of the lists you chose to keep. */
+
+let channelSearchSeq = 0;
+let channelSearchTimer = 0;
+
+function searchAllActive() {
+  return state.channelAllLists && channelsFilter.value.trim() !== "";
+}
+
+function localSearchRows(query) {
+  const lowered = query.toLowerCase();
+  const listName = channelsHeading.textContent || "";
+  return state.channels
+    .filter((channel) => {
+      const groups = channel.groups || [];
+      return (
+        channel.name.toLowerCase().includes(lowered) ||
+        favoriteLabel(channel).toLowerCase().includes(lowered) ||
+        groups.some((group) => group.toLowerCase().includes(lowered))
+      );
+    })
+    .map((channel) => ({ ...channel, list: listName }));
+}
+
+/* The loaded list first, then what the other lists hold, each channel once. */
+function searchResults() {
+  const query = channelsFilter.value.trim();
+  if (!query) return [];
+  const seen = new Set();
+  const rows = [];
+  for (const row of localSearchRows(query).concat(state.channelFound)) {
+    if (seen.has(row.url)) continue;
+    seen.add(row.url);
+    rows.push(row);
+  }
+  return rows;
+}
+
+/* Everything the grid is showing: the loaded list, or a search of them all. */
+function visibleChannelRows() {
+  let rows = searchAllActive() ? searchResults() : state.channels.filter(channelMatches);
+  if (state.channelHideDead) rows = rows.filter((channel) => !channelIsDead(channel));
+  return rows;
+}
+
+/* A row can come from the loaded list or from a search of the saved ones. */
+function channelByUrl(url) {
+  return (
+    state.channels.find((entry) => entry.url === url) ||
+    state.channelFound.find((entry) => entry.url === url) ||
+    null
+  );
+}
+
+function paintChannelScope() {
+  channelsScope.hidden = state.channelLists.length === 0;
+  channelsScope.setAttribute("aria-pressed", String(state.channelAllLists));
+  const label = state.channelAllLists
+    ? "All lists: click to search only the loaded list"
+    : "Search every saved list, not only the one loaded";
+  channelsScope.title = label;
+  channelsScope.setAttribute("aria-label", label);
+}
+
+async function indexAllLists() {
+  if (state.channelIndex) return true;
+  channelsNote.textContent = "Reading your saved lists once, so one search can look in all of them…";
+  try {
+    const response = await fetch("/api/channels/index", { method: "POST" });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || "Could not read your saved lists.");
+    state.channelIndex = data;
+    return true;
+  } catch (err) {
+    state.channelIndex = null;
+    flash(err.message || "Could not read your saved lists.");
+    return false;
+  }
+}
+
+async function runAllListSearch() {
+  const query = channelsFilter.value.trim();
+  const token = ++channelSearchSeq;
+  if (!query) {
+    state.channelFound = [];
+    state.channelFoundTotal = 0;
+    renderChannels();
+    return;
+  }
+  if (!state.channelLists.length || !(await indexAllLists())) {
+    renderChannels();
+    return;
+  }
+  if (token !== channelSearchSeq) return;
+  try {
+    const response = await fetch(`/api/channels/search?q=${encodeURIComponent(query)}`);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || "Could not search your saved lists.");
+    if (token !== channelSearchSeq) return;
+    state.channelFound = Array.isArray(data.channels) ? data.channels : [];
+    state.channelFoundTotal = Number(data.total) || state.channelFound.length;
+    renderChannels();
+    const found = searchResults().length;
+    const rest = state.channelFoundTotal;
+    channelsNote.textContent = `${found.toLocaleString()} channel${found === 1 ? "" : "s"} match “${query}” across your saved lists${
+      rest > state.channelFound.length ? ` — the first ${state.channelFound.length.toLocaleString()} from the other lists are shown` : ""
+    }. Click one to play it.`;
+  } catch (err) {
+    flash(err.message || "Could not search your saved lists.");
+  }
+}
+
+/* The arrows and the player's own prev/next walk the channels on screen. */
+function stepChannel(delta) {
+  const rows = visibleChannelRows().slice(0, CHANNEL_PAGE);
+  if (rows.length < 2) return;
+  const current = state.playing && state.playing.streaming ? state.playing.path : "";
+  const at = rows.findIndex((channel) => channel.url === current);
+  const base = at < 0 ? (delta > 0 ? -1 : 0) : at;
+  const channel = rows[(((base + delta) % rows.length) + rows.length) % rows.length];
+  if (!channel) return;
+  playChannel({ ...channel, name: favoriteLabel(channel) });
+}
+
 /* A channel's own headers (#EXTVLCOPT) can only be sent by the local server, and
    a host that refuses the page for a cross-origin fetch has to be read through
    it as well. Both play from the relay: same origin, so hls.js is happy. */
@@ -2738,11 +2901,12 @@ function streamRelayed(channel) {
 function renderChannels() {
   const current = state.playing && state.playing.streaming ? state.playing.path : "";
   // The Favourites view draws My channels itself; the grid would only repeat it.
-  channelsList.hidden = state.channelFavOnly && state.favorites.length > 0;
-  let rows = state.channels.filter(channelMatches);
-  if (state.channelHideDead) rows = rows.filter((channel) => !channelIsDead(channel));
+  channelsList.hidden = state.channelFavOnly && state.favorites.length > 0 && !searchAllActive();
+  const rows = visibleChannelRows();
   if (!rows.length) {
-    const empty = !state.channels.length
+    const empty = searchAllActive()
+      ? "No channel in any saved list matches that search."
+      : !state.channels.length
       ? "No list loaded yet."
       : state.channelFavOnly && !state.favorites.length
       ? "No favourites yet — star a channel to keep it here."
@@ -2771,7 +2935,11 @@ function renderChannels() {
           }
           <span class="ch-lines">
             <span class="ch-name">${escapeHtml(favoriteLabel(channel))}</span>
-            <span class="ch-group">${escapeHtml((channel.groups || []).join(" · ") || "Ungrouped")}</span>
+            <span class="ch-group">${escapeHtml(
+              channel.list
+                ? `${channel.list}${(channel.groups || []).length ? ` · ${channel.groups.join(" · ")}` : ""}`
+                : (channel.groups || []).join(" · ") || "Ungrouped"
+            )}</span>
             ${
               dead
                 ? `<span class="ch-state">no signal${why ? ` · ${escapeHtml(why)}` : ""}</span>`
@@ -2836,7 +3004,12 @@ async function loadChannels(url) {
     state.channels = Array.isArray(data.channels) ? data.channels : [];
     state.channelFilter = "";
     state.channelGroup = "";
+    state.channelAllLists = false;
+    state.channelFound = [];
+    state.channelFoundTotal = 0;
+    state.channelIndex = null;
     channelsFilter.value = "";
+    paintChannelScope();
     try {
       localStorage.setItem(CHANNEL_KEY, url);
     } catch (err) {
@@ -2884,15 +3057,18 @@ async function loadChannels(url) {
 }
 
 function paintChannelCheck() {
-  const targets = state.channels
-    .filter(channelMatches)
-    .slice(0, CHANNEL_PAGE)
-    .map((channel) => channel.url);
+  const rows = visibleChannelRows().slice(0, CHANNEL_PAGE);
+  const targets = rows.map((channel) => channel.url);
   const known = targets.filter((url) => state.channelHealth[url] !== undefined);
   if (!known.length) return;
   const dead = known.filter((url) => state.channelHealth[url] === false).length;
   const live = known.length - dead;
-  const parts = [`${state.channels.length} channels`, `${live.toLocaleString()} answered`];
+  const parts = [
+    searchAllActive()
+      ? `${targets.length.toLocaleString()} found channels`
+      : `${state.channels.length} channels`,
+    `${live.toLocaleString()} answered`,
+  ];
   if (dead) {
     const counts = new Map();
     known.forEach((url) => {
@@ -2940,8 +3116,8 @@ async function relayAnswers(channel) {
 }
 
 async function checkChannels() {
-  if (state.channelChecking || !state.channels.length) return;
-  const targets = state.channels.filter(channelMatches).slice(0, CHANNEL_PAGE);
+  if (state.channelChecking) return;
+  const targets = visibleChannelRows().slice(0, CHANNEL_PAGE);
   if (!targets.length) return;
   state.channelChecking = true;
   channelsCheck.disabled = true;
@@ -3024,6 +3200,7 @@ async function fetchChannelLists() {
 
 function paintChannelLists() {
   channelsSaved.hidden = state.channelLists.length === 0;
+  paintChannelScope();
   channelsSaved.innerHTML = state.channelLists
     .map(
       (row) => `
@@ -3060,8 +3237,8 @@ function favoriteChannel(row) {
    It belongs to the Favourites view, so it is only drawn while that is chosen. */
 function renderFavorites() {
   const count = state.favorites.length;
-  channelsFavs.hidden = !state.channelFavOnly || count === 0;
-  if (!count || !state.channelFavOnly) {
+  channelsFavs.hidden = !state.channelFavOnly || count === 0 || searchAllActive();
+  if (!count || !state.channelFavOnly || searchAllActive()) {
     channelsFavList.innerHTML = "";
     channelsFavsNote.textContent = "";
     return;
@@ -3251,17 +3428,20 @@ channelsForm.addEventListener("submit", (event) => {
   if (url) loadChannels(url);
 });
 
-channelsFilter.addEventListener("input", () => {
-  state.channelFilter = channelsFilter.value;
-  renderChannels();
-  renderFavorites();
-});
+
 
 channelsGroups.addEventListener("click", (event) => {
   const row = event.target.closest(".ch-group-row");
   if (!row) return;
   state.channelFavOnly = row.dataset.fav === "1";
   state.channelGroup = state.channelFavOnly ? "" : decodeURIComponent(row.dataset.group || "");
+  // The rail filters the loaded list, so picking a row ends an all-lists search.
+  if (state.channelAllLists) {
+    state.channelAllLists = false;
+    state.channelFound = [];
+    state.channelFoundTotal = 0;
+    paintChannelScope();
+  }
   paintChannelGroups();
   renderFavorites();
   renderChannels();
@@ -3328,8 +3508,81 @@ channelsList.addEventListener("click", (event) => {
   const button = event.target.closest(".ch-row");
   if (!button) return;
   const url = decodeURIComponent(button.dataset.url);
-  const channel = state.channels.find((entry) => entry.url === url);
+  const channel = channelByUrl(url);
   if (channel) playChannel({ ...channel, name: favoriteLabel(channel) });
+});
+
+/* Arrows move between cards: left and right in the order they are drawn, up and
+   down to the card above or below in the same column. Enter plays as usual. */
+channelsList.addEventListener("keydown", (event) => {
+  const row = event.target.closest(".ch-row");
+  if (!row || !event.key.startsWith("Arrow")) return;
+  const rows = Array.from(channelsList.querySelectorAll(".ch-row"));
+  const index = rows.indexOf(row);
+  if (index < 0) return;
+  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    // While a channel plays, left and right change it; up and down still browse.
+    if (state.playing && state.playing.streaming) {
+      event.preventDefault();
+      event.stopPropagation();
+      stepChannel(event.key === "ArrowRight" ? 1 : -1);
+      return;
+    }
+    const next = rows[index + (event.key === "ArrowRight" ? 1 : -1)];
+    if (!next) return;
+    event.preventDefault();
+    event.stopPropagation();
+    next.focus();
+    return;
+  }
+  // Measured on the page rather than offsetTop: a card is positioned, so every
+  // row inside it reports the same offset and no card would ever be "below".
+  const down = event.key === "ArrowDown";
+  const box = row.getBoundingClientRect();
+  const beyond = rows.filter((card) => {
+    if (card === row) return false;
+    const other = card.getBoundingClientRect();
+    return down ? other.top > box.top + 1 : other.top < box.top - 1;
+  });
+  if (!beyond.length) return;
+  const gap = (card) => Math.abs(card.getBoundingClientRect().top - box.top);
+  const nearest = Math.min(...beyond.map(gap));
+  const band = beyond.filter((card) => gap(card) === nearest);
+  const next = band.reduce((best, card) =>
+    Math.abs(card.getBoundingClientRect().left - box.left) <
+    Math.abs(best.getBoundingClientRect().left - box.left)
+      ? card
+      : best
+  );
+  event.preventDefault();
+  event.stopPropagation();
+  next.focus();
+});
+
+channelsScope.addEventListener("click", () => {
+  state.channelAllLists = !state.channelAllLists;
+  state.channelFound = [];
+  state.channelFoundTotal = 0;
+  state.channelIndex = null;
+  paintChannelScope();
+  if (!state.channelAllLists) {
+    renderChannels();
+    renderFavorites();
+    return;
+  }
+  if (state.channelAllLists) runAllListSearch();
+});
+
+channelsFilter.addEventListener("input", () => {
+  state.channelFilter = channelsFilter.value;
+  if (state.channelAllLists) {
+    renderChannels();
+    clearTimeout(channelSearchTimer);
+    channelSearchTimer = setTimeout(runAllListSearch, 220);
+    return;
+  }
+  renderChannels();
+  renderFavorites();
 });
 
 channelsSaved.addEventListener("click", async (event) => {
