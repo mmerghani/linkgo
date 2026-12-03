@@ -25,6 +25,9 @@ const state = {
   channelLoading: false,
   channelLists: [],
   channelUrl: "",
+  channelHealth: {}, // stream url -> true (answered) | false (no signal), from the last check
+  channelHideDead: false,
+  channelChecking: false,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -109,6 +112,9 @@ const channelsGroup = $("channels-group");
 const channelsSaved = $("channels-saved");
 const channelsName = $("channels-name");
 const channelsSave = $("channels-save");
+const channelsCheck = $("channels-check");
+const channelsHide = $("channels-hide");
+const channelsHideWrap = $("channels-hide-wrap");
 const nowTitle = $("now-title");
 const nowMeta = $("now-meta");
 const seek = $("seek");
@@ -2575,6 +2581,15 @@ function wantsHls(url) {
   return /m3u8/i.test(url);
 }
 
+/* Chromium answers "maybe" to canPlayType("application/vnd.apple.mpegurl") and
+   then blocks the playlist it fetches (ORB), so a stream assigned straight to
+   the video element dies with a media error. It can only really play HLS
+   through hls.js; Safari keeps its native player. */
+function prefersNativeHls() {
+  const chromium = !!window.chrome || /Chromium|Edg\//.test(navigator.userAgent);
+  return !chromium && Boolean(videoEl.canPlayType("application/vnd.apple.mpegurl"));
+}
+
 /* Live streams are not library items: they leave state.playing.streaming set so
    the clock, seek and the library walk stay out of the way. */
 function stopStream() {
@@ -2605,7 +2620,7 @@ function loadHls() {
    fetched the first time a stream actually needs it. */
 async function attachStream(channel) {
   videoEl.removeAttribute("src");
-  if (wantsHls(channel.url) && !videoEl.canPlayType("application/vnd.apple.mpegurl")) {
+  if (wantsHls(channel.url) && !prefersNativeHls()) {
     try {
       const Hls = await loadHls();
       hlsPlayer = new Hls({ enableWorker: true });
@@ -2662,22 +2677,34 @@ function channelMatches(channel) {
   );
 }
 
+const CHANNEL_PAGE = 400;
+
+function channelIsDead(channel) {
+  return state.channelHealth[channel.url] === false;
+}
+
 function renderChannels() {
   const current = state.playing && state.playing.streaming ? state.playing.path : "";
-  const rows = state.channels.filter(channelMatches);
+  let rows = state.channels.filter(channelMatches);
+  if (state.channelHideDead) rows = rows.filter((channel) => !channelIsDead(channel));
   if (!rows.length) {
     channelsList.innerHTML = `<li class="ch-empty">${
-      state.channels.length ? "No channel matches that filter." : "No list loaded yet."
+      state.channels.length
+        ? state.channelHideDead
+          ? "No live channel matches that filter."
+          : "No channel matches that filter."
+        : "No list loaded yet."
     }</li>`;
     return;
   }
   // A real list can hold thousands; draw a screenful and let the filter do the rest.
-  const shown = rows.slice(0, 400);
+  const shown = rows.slice(0, CHANNEL_PAGE);
   channelsList.innerHTML = shown
-    .map(
-      (channel) => `
+    .map((channel) => {
+      const dead = channelIsDead(channel);
+      return `
       <li>
-        <button class="ch-row${channel.url === current ? " is-playing" : ""}" type="button" data-url="${encodeURIComponent(channel.url)}" aria-label="Play ${escapeHtml(channel.name)}">
+        <button class="ch-row${channel.url === current ? " is-playing" : ""}${dead ? " is-dead" : ""}" type="button" data-url="${encodeURIComponent(channel.url)}" aria-label="Play ${escapeHtml(channel.name)}">
           ${
             channel.logo
               ? `<img class="ch-logo" src="${escapeHtml(channel.logo)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.removeAttribute('src')">`
@@ -2685,11 +2712,13 @@ function renderChannels() {
           }
           <span class="ch-lines">
             <span class="ch-name">${escapeHtml(channel.name)}</span>
-            <span class="ch-group">${escapeHtml((channel.groups || []).join(" · ") || "Ungrouped")}</span>
+            <span class="ch-group">${escapeHtml((channel.groups || []).join(" · ") || "Ungrouped")}${
+              dead ? '<span class="ch-dead">no signal</span>' : ""
+            }</span>
           </span>
         </button>
-      </li>`
-    )
+      </li>`;
+    })
     .join("");
   if (rows.length > shown.length) {
     channelsList.insertAdjacentHTML(
@@ -2739,6 +2768,9 @@ async function loadChannels(url) {
     }
     state.channelUrl = url;
     channelsSave.disabled = false;
+    channelsCheck.disabled = false;
+    channelsCheck.textContent = "Check streams";
+    channelsHideWrap.hidden = !Object.keys(state.channelHealth).length;
     if (!channelsName.value.trim()) channelsName.value = channelNameFromUrl(url);
     const count = state.channels.length;
     channelsNote.textContent = data.truncated
@@ -2765,10 +2797,83 @@ async function loadChannels(url) {
     state.channels = [];
     state.channelUrl = "";
     channelsSave.disabled = true;
+    channelsCheck.disabled = true;
     paintChannelGroups();
     channelsNote.textContent = err.message || "Could not read that playlist.";
     renderChannels();
   }
+}
+
+function paintChannelCheck() {
+  const targets = state.channels
+    .filter(channelMatches)
+    .slice(0, CHANNEL_PAGE)
+    .map((channel) => channel.url);
+  const known = targets.filter((url) => state.channelHealth[url] !== undefined);
+  if (!known.length) return;
+  const dead = known.filter((url) => state.channelHealth[url] === false).length;
+  const live = known.length - dead;
+  const parts = [`${state.channels.length} channels`, `${live.toLocaleString()} answered`];
+  if (dead) parts.push(`${dead.toLocaleString()} no signal${state.channelHideDead ? " (hidden)" : ""}`);
+  if (known.length < targets.length) parts.push(`${(targets.length - known.length).toLocaleString()} unchecked`);
+  channelsNote.textContent = `${parts.join(" · ")}. Streams move between checks, so check again if one fails.`;
+}
+
+/* hls.js fetches the playlist through the page, so a channel whose host refuses
+   cross-origin requests cannot play here even though the server can read it.
+   Ask the browser itself before calling such a channel alive. */
+async function browserCanPlay(url) {
+  if (!wantsHls(url)) return true;
+  try {
+    const response = await fetch(url, { mode: "cors", cache: "no-store" });
+    if (!response.ok) return false;
+    const type = response.headers.get("content-type") || "";
+    return !/json|html/i.test(type);
+  } catch (err) {
+    return false;
+  }
+}
+
+async function checkChannels() {
+  if (state.channelChecking || !state.channels.length) return;
+  const targets = state.channels
+    .filter(channelMatches)
+    .slice(0, CHANNEL_PAGE)
+    .map((channel) => channel.url);
+  if (!targets.length) return;
+  state.channelChecking = true;
+  channelsCheck.disabled = true;
+  channelsCheck.textContent = "Checking…";
+  let checked = 0;
+  for (let start = 0; start < targets.length; start += 25) {
+    const batch = targets.slice(start, start + 25);
+    try {
+      const response = await fetch("/api/channels/probe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ urls: batch }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || "The stream check stopped.");
+      const reachable = data.results || {};
+      await Promise.all(
+        batch.map(async (url) => {
+          state.channelHealth[url] = Boolean(reachable[url]) && (await browserCanPlay(url));
+        })
+      );
+    } catch (err) {
+      flash(err.message || "The stream check stopped.");
+      break;
+    }
+    checked = Math.min(start + batch.length, targets.length);
+    channelsNote.textContent = `Checking streams… ${checked} of ${targets.length}.`;
+    channelsHideWrap.hidden = false;
+    renderChannels();
+  }
+  state.channelChecking = false;
+  channelsCheck.textContent = "Check again";
+  channelsCheck.disabled = !state.channels.length;
+  if (checked) paintChannelCheck();
 }
 
 function channelNameFromUrl(url) {
@@ -2841,6 +2946,13 @@ channelsFilter.addEventListener("input", () => {
 
 channelsGroup.addEventListener("change", () => {
   state.channelGroup = channelsGroup.value;
+  renderChannels();
+});
+
+channelsCheck.addEventListener("click", checkChannels);
+
+channelsHide.addEventListener("change", () => {
+  state.channelHideDead = channelsHide.checked;
   renderChannels();
 });
 

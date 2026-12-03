@@ -27,6 +27,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -62,7 +63,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "70"
+UI_VERSION = "73"
 
 
 # --------------------------------------------------------------------------- #
@@ -1202,6 +1203,52 @@ def channels(payload: ChannelRequest) -> dict:
     link = payload.url.strip()
     rows, truncated = _read_channels(link)
     return {"url": link, "count": len(rows), "truncated": truncated, "channels": rows}
+
+
+class ChannelProbe(BaseModel):
+    urls: List[str]
+
+
+PROBE_MAX = 60
+PROBE_TIMEOUT = 5
+PROBE_WORKERS = 10
+
+
+def _stream_answers(url: str) -> bool:
+    """Ask a stream for its first bytes: a dead one answers 403/404, a stream
+    whose host is gone fails DNS, and a moved channel often returns a web page
+    where the playlist should be. Cheap enough to run over a whole list."""
+    if not url.startswith(("http://", "https://")):
+        return False
+    request = urllib.request.Request(
+        url, headers={"User-Agent": "Linkgo (local)", "Accept": "*/*"}, method="GET"
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=PROBE_TIMEOUT) as response:
+            head = response.read(2048)
+    except (urllib.error.URLError, OSError, ValueError):
+        return False
+    return head.lstrip()[:1] != b"<"
+
+
+@app.post("/api/channels/probe")
+def probe_channels(payload: ChannelProbe) -> dict:
+    """Which of these streams answer right now.
+
+    The check runs from this Mac, so it sees the same network, DNS and region
+    limits the player does — a channel that fails here would fail on click.
+    """
+    urls: List[str] = []
+    for raw in payload.urls[:PROBE_MAX]:
+        link = str(raw).strip()
+        if link and link not in urls:
+            urls.append(link)
+    results: dict = {}
+    if urls:
+        with ThreadPoolExecutor(max_workers=PROBE_WORKERS) as pool:
+            for link, live in zip(urls, pool.map(_stream_answers, urls)):
+                results[link] = bool(live)
+    return {"results": results}
 
 
 # Saved playlists: the address, a name, and how many channels it had when read.

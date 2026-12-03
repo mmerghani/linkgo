@@ -130,11 +130,19 @@ entry (the list itself belongs to whoever publishes it, so nothing is lost). Sav
 `~/Library/Application Support/Linkgo/channels.json`, and the tab reopens on the list you used last.
 
 Nothing is downloaded and nothing joins the library: a stream stays a stream, so it has no cover art,
-no tags and no place in playlists or the queue. HLS plays natively where the browser supports it
-(Safari, and Chromium on macOS); in browsers that do not, the page fetches `hls.js` from a CDN the
-first time a stream needs it, which means those lists need a connection to that CDN as well. The list
-itself is fetched by the local server over http or https only, so a playlist behind a login or a
-required header is out of scope.
+no tags and no place in playlists or the queue. HLS plays through `hls.js`, which the page fetches
+from a CDN the first time a stream needs it — those lists therefore need a connection to that CDN as
+well — except in Safari, whose own player is used instead. The list itself is fetched by the local
+server over http or https only, so a playlist behind a login or a required header is out of scope.
+
+Channels die, so **Check streams** asks every stream in the current view for its first bytes: from
+this Mac, so it sees the same network, DNS and region limits you do, and for HLS also from the page
+itself, because the browser has to fetch the playlist to play it and a host that refuses cross-origin
+requests cannot play there even when the server can reach it. Channels that do not answer get a
+struck-through name and **no signal**, and **Hide dead** takes them out of the list — the line above
+the picker counts what answered and what did not. The check runs 25 streams at a time with progress
+shown; a 286-channel list takes a few seconds. A check is a moment in time: streams come back and
+drop out, so **Check again** when a channel that used to work fails.
 
 Whole-catalogue lists are fine: a playlist file may be up to 64 MB, and a list with more than 100,000
 channels is cut at that point rather than refused — the line above the picker says when a list was cut,

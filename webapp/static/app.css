@@ -2149,6 +2149,24 @@ input[type="range"] {
 .channels-tools input { flex: 1 1 220px; min-width: 0; }
 .channels-tools select { max-width: 240px; }
 .channels-tools [hidden] { display: none; }
+.channels-tools .ghost { flex: none; font-size: 13px; padding: 8px 12px; }
+
+.ch-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ch-toggle[hidden] { display: none; }
+.ch-toggle input { accent-color: var(--green); margin: 0; }
+
+.ch-row.is-dead { opacity: 0.5; }
+.ch-row.is-dead .ch-name { text-decoration: line-through; text-decoration-thickness: 1px; }
+.ch-dead { margin-left: 6px; font-size: 11px; color: var(--danger); }
 
 .ch-list {
   list-style: none;
