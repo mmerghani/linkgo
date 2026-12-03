@@ -69,8 +69,8 @@ video that carries no artwork shows a frame from the clip instead of a grey plac
 - The **Channels** tab, beside Paste a Link and Record a Tab, loads an IPTV `.m3u`/`.m3u8` link into
   a picker — names, groups, logos, a filter — and plays the stream in the floating player with LIVE in
   the clock. Lists can be named and saved as chips (`channels.json`) and reopened from there. Nothing is
-  downloaded and nothing joins the library. **Check streams** marks the ones that no longer answer
-  (**Hide dead** removes them), and HLS plays through `hls.js`, fetched once, except in Safari. Channels
+  downloaded and nothing joins the library. **Check streams** marks the ones that no longer answer and says why
+  (**no signal · host not found**; **Hide dead** removes them), and HLS plays through `hls.js`, fetched once, except in Safari. Channels
   that ask for their own `User-Agent` or `Referer` in `#EXTVLCOPT` — or that refuse the browser but
   answer the server — play through the local relay, marked **via relay** on the row. The relay only
   fetches addresses a playlist it read actually named.

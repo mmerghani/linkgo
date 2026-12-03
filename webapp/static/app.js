@@ -25,7 +25,8 @@ const state = {
   channelLoading: false,
   channelLists: [],
   channelUrl: "",
-  channelHealth: {}, // stream url -> true (answered) | false (no signal), from the last check
+  channelHealth: {}, // stream url -> "direct" | "proxy" | false, from the last check
+  channelWhy: {}, // stream url -> why the last check got no answer ("host not found"…)
   channelHideDead: false,
   channelChecking: false,
 };
@@ -2729,6 +2730,8 @@ function renderChannels() {
     .map((channel) => {
       const dead = channelIsDead(channel);
       const relayed = !dead && streamRelayed(channel);
+      // A dead row says what went wrong, so "no signal" is not the whole answer.
+      const why = dead ? state.channelWhy[channel.url] || "" : "";
       return `
       <li>
         <button class="ch-row${channel.url === current ? " is-playing" : ""}${dead ? " is-dead" : ""}" type="button" data-url="${encodeURIComponent(channel.url)}" aria-label="Play ${escapeHtml(channel.name)}">
@@ -2741,7 +2744,7 @@ function renderChannels() {
             <span class="ch-name">${escapeHtml(channel.name)}</span>
             <span class="ch-group">${escapeHtml((channel.groups || []).join(" · ") || "Ungrouped")}${
               dead
-                ? '<span class="ch-dead">no signal</span>'
+                ? `<span class="ch-dead">no signal${why ? ` · ${escapeHtml(why)}` : ""}</span>`
                 : relayed
                 ? '<span class="ch-via">via relay</span>'
                 : ""
@@ -2845,7 +2848,21 @@ function paintChannelCheck() {
   const dead = known.filter((url) => state.channelHealth[url] === false).length;
   const live = known.length - dead;
   const parts = [`${state.channels.length} channels`, `${live.toLocaleString()} answered`];
-  if (dead) parts.push(`${dead.toLocaleString()} no signal${state.channelHideDead ? " (hidden)" : ""}`);
+  if (dead) {
+    const counts = new Map();
+    known.forEach((url) => {
+      if (state.channelHealth[url] !== false) return;
+      const reason = state.channelWhy[url] || "no answer";
+      counts.set(reason, (counts.get(reason) || 0) + 1);
+    });
+    const top = Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([reason, n]) => `${n} ${reason}`);
+    parts.push(
+      `${dead.toLocaleString()} no signal${top.length ? ` (${top.join(", ")})` : ""}${state.channelHideDead ? " (hidden)" : ""}`
+    );
+  }
   if (known.length < targets.length) parts.push(`${(targets.length - known.length).toLocaleString()} unchecked`);
   channelsNote.textContent = `${parts.join(" · ")}. Streams move between checks, so check again if one fails.`;
 }
@@ -2898,10 +2915,12 @@ async function checkChannels() {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.detail || "The stream check stopped.");
       const reachable = data.results || {};
+      const reasons = data.reasons || {};
       await Promise.all(
         batch.map(async (channel) => {
           if (!reachable[channel.url]) {
             state.channelHealth[channel.url] = false;
+            state.channelWhy[channel.url] = reasons[channel.url] || "";
             return;
           }
           if (await browserCanPlay(channel.url)) {
@@ -2909,7 +2928,12 @@ async function checkChannels() {
             return;
           }
           // The page is not allowed to read this one, but the relay may still play it.
-          state.channelHealth[channel.url] = (await relayAnswers(channel)) ? "proxy" : false;
+          if (await relayAnswers(channel)) {
+            state.channelHealth[channel.url] = "proxy";
+          } else {
+            state.channelHealth[channel.url] = false;
+            state.channelWhy[channel.url] = "the relay could not read it";
+          }
         })
       );
     } catch (err) {

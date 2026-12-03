@@ -156,10 +156,20 @@ this Mac, so it sees the same network, DNS and region limits you do, and with th
 channel's own list asked for. For HLS the page asks as well, because `hls.js` has to fetch the
 playlist itself; when the page is refused but the server is not, the relay is asked before the
 channel is judged — a 403 to the browser that the server can play is a working channel, not a dead
-one. Channels that answer nowhere get a struck-through name and **no signal**, and **Hide dead**
-takes them out of the list — the line above the picker counts what answered and what did not. The check runs 25 streams at a time with progress
-shown; a 286-channel list takes a few seconds. A check is a moment in time: streams come back and
-drop out, so **Check again** when a channel that used to work fails.
+one. Channels that answer nowhere get a struck-through name and **no signal**, followed by what the check
+saw — `host not found`, `timed out`, `refused`, `HTTP 403`, `a web page` — because a list that has gone
+stale upstream and one this network cannot reach are different problems with different answers. The
+line above the picker counts the dead ones by reason too. A stream that fails the transient ways
+timed out, refused or cut off is asked once more before the row is called dead: a list is checked 25 at
+a time and a host can be full for a moment. **Hide dead** takes the dead rows out of the list.
+
+The check runs 25 streams at a time with progress shown; a 286-channel list takes a few seconds. A
+check is a moment in time: streams come back and drop out, so **Check again** when a channel that used
+to work fails.
+
+A line a list leaves as a placeholder instead of an address — `[NO PUBLIC STREAM]`, as Free-TV's lists
+write it — is skipped, not resolved against the playlist's own folder and offered as a channel that
+can only fail.
 
 Whole-catalogue lists are fine: a playlist file may be up to 64 MB, and a list with more than 100,000
 channels is cut at that point rather than refused — the line above the picker says when a list was cut,

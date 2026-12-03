@@ -19,6 +19,7 @@ import os
 import queue
 import re
 import shutil
+import socket
 import ssl
 import subprocess
 import sys
@@ -66,7 +67,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "75"
+UI_VERSION = "76"
 
 
 # --------------------------------------------------------------------------- #
@@ -1213,6 +1214,13 @@ def parse_m3u(text: str, base: str) -> tuple[List[dict], bool]:
         if line.startswith("#"):
             continue
 
+        # A list that has no public stream for a channel marks the spot instead of
+        # leaving it out ("[NO PUBLIC STREAM]" is the VLC convention), and joining
+        # that against the playlist's address would invent a channel that 404s.
+        if line.startswith("[") and line.endswith("]"):
+            name, attrs, group = "", {}, ""
+            continue
+
         target = urllib.parse.urljoin(base, line)
         parsed = urllib.parse.urlsplit(target)
         if parsed.scheme not in ("http", "https"):
@@ -1343,29 +1351,71 @@ class ChannelProbe(BaseModel):
 PROBE_MAX = 60
 PROBE_TIMEOUT = 5
 PROBE_WORKERS = 10
+# A stream that fails one of these ways may just have been busy, so it is asked
+# once more before the row is called dead. "host not found" and an HTTP refusal
+# are answers: asking again only makes the whole list check slower.
+PROBE_RETRY = {"timed out", "refused", "cut off", "unreachable"}
 
 
-def _stream_answers(url: str, headers: Optional[Dict[str, str]] = None) -> bool:
+def _answer_reason(exc: object) -> str:
+    """A failed connection in words a channel row can show."""
+    text = str(exc)
+    if isinstance(exc, socket.gaierror) or "Name or service not known" in text or "nodename" in text:
+        return "host not found"
+    if "timed out" in text or "timeout" in text:
+        return "timed out"
+    if "refused" in text:
+        return "refused"
+    if isinstance(exc, ssl.SSLError) or "CERTIFICATE" in text or "SSL" in text:
+        return "certificate"
+    if "unreachable" in text or "Network is down" in text:
+        return "unreachable"
+    return "no connection"
+
+
+def _stream_probe(url: str, headers: Optional[Dict[str, str]] = None) -> str:
     """Ask a stream for its first bytes: a dead one answers 403/404, a stream
     whose host is gone fails DNS, and a moved channel often returns a web page
     where the playlist should be. Cheap enough to run over a whole list.
+
+    Returns "" when the stream answers, otherwise a short reason, so a row can
+    tell a channel that is gone for good from one this network cannot reach.
 
     The headers are the ones the channel's own list asked for, because a stream
     that refuses a bare request is exactly the kind the relay can still play.
     Only addresses a list has named are checked, so the page cannot use the
     check to reach anything it likes."""
-    if not url.startswith(("http://", "https://")) or not _stream_allowed(url):
-        return False
+    if not url.startswith(("http://", "https://")):
+        return "not a web address"
+    if not _stream_allowed(url):
+        return "not in this list"
     outgoing = {"User-Agent": STREAM_UA, "Accept": "*/*"}
     outgoing.update(headers or {})
     request = urllib.request.Request(url, headers=outgoing, method="GET")
     try:
         with urllib.request.urlopen(request, timeout=PROBE_TIMEOUT) as response:
             head = response.read(2048)
+    except urllib.error.HTTPError as exc:
+        return f"HTTP {exc.code}"
+    except urllib.error.URLError as exc:
+        return _answer_reason(getattr(exc, "reason", exc))
     # A live stream that cuts off mid-chunk is a stream to skip, not a check to fail.
-    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError):
-        return False
-    return head.lstrip()[:1] != b"<"
+    except http.client.HTTPException:
+        return "cut off"
+    except ValueError:
+        return "not a web address"
+    except OSError as exc:
+        return _answer_reason(exc)
+    if head.lstrip()[:1] == b"<":
+        return "a web page"
+    return ""
+
+
+def _stream_answers(url: str, headers: Optional[Dict[str, str]] = None) -> str:
+    reason = _stream_probe(url, headers)
+    if reason in PROBE_RETRY:
+        reason = _stream_probe(url, headers)
+    return reason
 
 
 @app.post("/api/channels/probe")
@@ -1389,12 +1439,15 @@ def probe_channels(payload: ChannelProbe) -> dict:
             wanted.append((link, {}))
     wanted = wanted[:PROBE_MAX]
     results: dict = {}
+    reasons: dict = {}
     if wanted:
         with ThreadPoolExecutor(max_workers=PROBE_WORKERS) as pool:
             answers = pool.map(lambda pair: _stream_answers(*pair), wanted)
-            for (link, _headers), live in zip(wanted, answers):
-                results[link] = bool(live)
-    return {"results": results}
+            for (link, _headers), why in zip(wanted, answers):
+                results[link] = not why
+                if why:
+                    reasons[link] = why
+    return {"results": results, "reasons": reasons}
 
 
 # The relay: streams fetched by this Mac and handed to the page, so a host that
