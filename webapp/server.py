@@ -61,7 +61,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "63"
+UI_VERSION = "64"
 
 
 # --------------------------------------------------------------------------- #
@@ -816,6 +816,10 @@ class PlaylistCreate(BaseModel):
     paths: List[str] = []
 
 
+class ChannelRequest(BaseModel):
+    url: str
+
+
 class PlaylistPaths(BaseModel):
     paths: List[str] = []
 
@@ -1050,6 +1054,91 @@ def export_playlist(playlist_id: str) -> dict:
     temp.write_text("\n".join(lines) + "\n", encoding="utf-8")
     temp.replace(target)
     return {"ok": True, "path": name, "count": len(paths)}
+
+
+# --------------------------------------------------------------------------- #
+# channels: IPTV playlists
+# --------------------------------------------------------------------------- #
+
+CHANNEL_LIMIT = 5000
+CHANNEL_LIST_BYTES = 8 * 1024 * 1024
+EXTINF_ATTRS = re.compile(r'([A-Za-z0-9_-]+)="([^"]*)"')
+
+
+def parse_m3u(text: str, base: str) -> List[dict]:
+    """Channels from an extended M3U: the #EXTINF attributes, then the stream URL.
+
+    Handles #EXTGRP, skips the other directives (#EXTVLCOPT, #KODIPROP, #EXTM3U),
+    and resolves relative URLs against the playlist's own address.
+    """
+    rows: List[dict] = []
+    attrs: Dict[str, str] = {}
+    name = ""
+    group = ""
+    for raw in text.splitlines():
+        line = raw.strip().lstrip("\ufeff")
+        if not line:
+            continue
+        upper = line.upper()
+        if upper.startswith("#EXTINF"):
+            info, _, title = line.partition(",")
+            attrs = dict(EXTINF_ATTRS.findall(info))
+            name = (title or attrs.get("tvg-name") or "").strip()
+            continue
+        if upper.startswith("#EXTGRP:"):
+            group = line.split(":", 1)[1].strip()
+            continue
+        if line.startswith("#"):
+            continue
+
+        target = urllib.parse.urljoin(base, line)
+        parsed = urllib.parse.urlsplit(target)
+        if parsed.scheme not in ("http", "https"):
+            name, attrs, group = "", {}, ""
+            continue
+        rows.append(
+            {
+                "name": name or parsed.path.rsplit("/", 1)[-1] or target,
+                "group": group or attrs.get("group-title", ""),
+                "logo": attrs.get("tvg-logo", ""),
+                "url": target,
+            }
+        )
+        name, attrs, group = "", {}, ""
+        if len(rows) >= CHANNEL_LIMIT:
+            break
+    return rows
+
+
+@app.post("/api/channels")
+def channels(payload: ChannelRequest) -> dict:
+    """Read an .m3u/.m3u8 playlist into a channel list.
+
+    The streams play from their own URLs, so nothing is downloaded and nothing
+    joins the library — this only reads the list itself.
+    """
+    link = payload.url.strip()
+    parsed = urllib.parse.urlsplit(link)
+    if parsed.scheme not in ("http", "https"):
+        raise HTTPException(
+            status_code=400, detail="Paste an http(s) link to an .m3u or .m3u8 playlist."
+        )
+    request = urllib.request.Request(
+        link, headers={"User-Agent": "Linkgo (local)", "Accept": "*/*"}
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            body = response.read(CHANNEL_LIST_BYTES + 1)
+            final = response.geturl()
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=f"Could not read that playlist: {exc}") from exc
+    if len(body) > CHANNEL_LIST_BYTES:
+        raise HTTPException(status_code=400, detail="That playlist is too large to read.")
+
+    rows = parse_m3u(body.decode("utf-8", "replace"), final)
+    if not rows:
+        raise HTTPException(status_code=400, detail="That link is not a playlist of channels.")
+    return {"url": link, "count": len(rows), "channels": rows}
 
 
 def _file_digest(path: Path, chunk: int = 1 << 20) -> Optional[str]:

@@ -19,6 +19,10 @@ const state = {
   playSource: { type: "library" }, // library | playlist
   playNext: [],
   openPlaylist: null,
+  channels: [],
+  channelFilter: "",
+  channelGroup: "",
+  channelLoading: false,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -93,6 +97,13 @@ const playlistMenuTitle = $("playlist-menu-title");
 const playlistMenuList = $("playlist-menu-list");
 const playlistMenuForm = $("playlist-menu-form");
 const playlistMenuName = $("playlist-menu-name");
+const channelsSection = $("channels");
+const channelsList = $("channels-list");
+const channelsNote = $("channels-note");
+const channelsForm = $("channels-form");
+const channelsUrl = $("channels-url");
+const channelsFilter = $("channels-filter");
+const channelsGroup = $("channels-group");
 const nowTitle = $("now-title");
 const nowMeta = $("now-meta");
 const seek = $("seek");
@@ -650,6 +661,7 @@ function paintRowPlayState() {
 }
 
 function startItem(item, autoplay = true, remember = true) {
+  stopStream();
   const media = item.kind === "video" ? videoEl : audioEl;
   const other = item.kind === "video" ? audioEl : videoEl;
   other.pause();
@@ -1526,6 +1538,10 @@ lyricsClose.addEventListener("click", () => setLyricsOpen(false));
 
 function refreshClock() {
   const media = currentMedia();
+  if (state.playing && state.playing.streaming) {
+    clock.textContent = "LIVE";
+    return;
+  }
   if (!media) {
     clock.textContent = "0:00 / 0:00";
     return;
@@ -1546,6 +1562,7 @@ function refreshClock() {
   media.addEventListener("pause", () => setTransport(false));
   media.addEventListener("ended", () => {
     refreshClock();
+    if (state.playing && state.playing.streaming) return;
     if (media !== currentMedia()) return;
     if (state.repeat === "one") {
       replayCurrent();
@@ -2293,6 +2310,7 @@ function closePanels() {
   foldersSection.hidden = true;
   duplicatesSection.hidden = true;
   playlistsSection.hidden = true;
+  channelsSection.hidden = true;
   playNextSection.hidden = true;
   closePlaylistMenu();
   paintQueueBadge();
@@ -2532,6 +2550,238 @@ $("video-close").addEventListener("click", () => {
 });
 
 
+
+/* ------------------------------------------------------------------ channels */
+
+const CHANNEL_KEY = "linkgo.channels";
+const HLS_CDN = "https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js";
+let hlsPlayer = null;
+
+function savedChannelUrl() {
+  try {
+    return localStorage.getItem(CHANNEL_KEY) || "";
+  } catch (err) {
+    return "";
+  }
+}
+
+function wantsHls(url) {
+  return /m3u8/i.test(url);
+}
+
+/* Live streams are not library items: they leave state.playing.streaming set so
+   the clock, seek and the library walk stay out of the way. */
+function stopStream() {
+  if (hlsPlayer) {
+    hlsPlayer.destroy();
+    hlsPlayer = null;
+  }
+  if (state.playing && state.playing.streaming) {
+    state.playing = null;
+    videoEl.removeAttribute("src");
+    videoEl.load();
+  }
+}
+
+function loadHls() {
+  if (window.Hls) return Promise.resolve(window.Hls);
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = HLS_CDN;
+    script.onload = () => (window.Hls ? resolve(window.Hls) : reject(new Error("hls.js did not load.")));
+    script.onerror = () =>
+      reject(new Error("hls.js could not be fetched — check the connection, or open Linkgo in Safari."));
+    document.head.appendChild(script);
+  });
+}
+
+/* Chrome and Firefox cannot play HLS on their own; Safari can. hls.js is only
+   fetched the first time a stream actually needs it. */
+async function attachStream(channel) {
+  videoEl.removeAttribute("src");
+  if (wantsHls(channel.url) && !videoEl.canPlayType("application/vnd.apple.mpegurl")) {
+    try {
+      const Hls = await loadHls();
+      hlsPlayer = new Hls({ enableWorker: true });
+      hlsPlayer.on(Hls.Events.ERROR, (event, data) => {
+        if (data && data.fatal) flash(`${channel.name} stopped sending video.`);
+      });
+      hlsPlayer.loadSource(channel.url);
+      hlsPlayer.attachMedia(videoEl);
+    } catch (err) {
+      flash(err.message || "That stream needs a player this browser does not have.");
+      return;
+    }
+  } else {
+    videoEl.src = channel.url;
+  }
+  videoEl.play().catch(() => {
+    /* autoplay blocked: the transport button still starts it */
+  });
+}
+
+function playChannel(channel) {
+  stopStream();
+  audioEl.pause();
+  videoSurface.hidden = false;
+  document.body.classList.add("video-open");
+  state.playing = {
+    path: channel.url,
+    name: channel.name,
+    title: channel.name,
+    artist: channel.group || "Live stream",
+    kind: "video",
+    streaming: true,
+  };
+  nowTitle.textContent = channel.name;
+  nowMeta.textContent = channel.group || "Live stream";
+  playButton.disabled = false;
+  seek.disabled = true;
+  prevButton.disabled = true;
+  nextButton.disabled = true;
+  clock.textContent = "LIVE";
+  setTransport(true);
+  renderChannels();
+  attachStream(channel);
+}
+
+function channelMatches(channel) {
+  if (state.channelGroup && channel.group !== state.channelGroup) return false;
+  const query = state.channelFilter.trim().toLowerCase();
+  if (!query) return true;
+  return (
+    channel.name.toLowerCase().includes(query) ||
+    (channel.group || "").toLowerCase().includes(query)
+  );
+}
+
+function renderChannels() {
+  const current = state.playing && state.playing.streaming ? state.playing.path : "";
+  const rows = state.channels.filter(channelMatches);
+  if (!rows.length) {
+    channelsList.innerHTML = `<li class="ch-empty">${
+      state.channels.length ? "No channel matches that filter." : "No list loaded yet."
+    }</li>`;
+    return;
+  }
+  // A real list can hold thousands; draw a screenful and let the filter do the rest.
+  const shown = rows.slice(0, 400);
+  channelsList.innerHTML = shown
+    .map(
+      (channel) => `
+      <li>
+        <button class="ch-row${channel.url === current ? " is-playing" : ""}" type="button" data-url="${encodeURIComponent(channel.url)}" aria-label="Play ${escapeHtml(channel.name)}">
+          ${
+            channel.logo
+              ? `<img class="ch-logo" src="${escapeHtml(channel.logo)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
+              : '<span class="ch-logo" aria-hidden="true"></span>'
+          }
+          <span class="ch-lines">
+            <span class="ch-name">${escapeHtml(channel.name)}</span>
+            <span class="ch-group">${escapeHtml(channel.group || "Ungrouped")}</span>
+          </span>
+        </button>
+      </li>`
+    )
+    .join("");
+  if (rows.length > shown.length) {
+    channelsList.insertAdjacentHTML(
+      "beforeend",
+      `<li class="ch-empty">${rows.length - shown.length} more — narrow the filter to reach them.</li>`
+    );
+  }
+}
+
+function paintChannelGroups() {
+  const groups = Array.from(
+    new Set(state.channels.map((channel) => channel.group).filter(Boolean))
+  ).sort((a, b) => a.localeCompare(b));
+  channelsGroup.hidden = groups.length === 0;
+  channelsGroup.innerHTML = ['<option value="">All groups</option>']
+    .concat(
+      groups.map(
+        (group) =>
+          `<option value="${escapeHtml(group)}"${group === state.channelGroup ? " selected" : ""}>${escapeHtml(group)}</option>`
+      )
+    )
+    .join("");
+}
+
+async function loadChannels(url) {
+  channelsNote.textContent = "Reading the playlist…";
+  channelsList.innerHTML = "";
+  try {
+    const response = await fetch("/api/channels", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || "Could not read that playlist.");
+    state.channels = Array.isArray(data.channels) ? data.channels : [];
+    state.channelFilter = "";
+    state.channelGroup = "";
+    channelsFilter.value = "";
+    try {
+      localStorage.setItem(CHANNEL_KEY, url);
+    } catch (err) {
+      /* storage can be off; the list simply is not remembered */
+    }
+    const count = state.channels.length;
+    channelsNote.textContent = `${count} channel${count === 1 ? "" : "s"} in this list. Click one to play it.`;
+    paintChannelGroups();
+    renderChannels();
+  } catch (err) {
+    state.channels = [];
+    paintChannelGroups();
+    channelsNote.textContent = err.message || "Could not read that playlist.";
+    renderChannels();
+  }
+}
+
+function openChannels() {
+  closePanels();
+  channelsSection.hidden = false;
+  if (!channelsUrl.value) channelsUrl.value = savedChannelUrl();
+  if (!state.channels.length && channelsUrl.value && !state.channelLoading) {
+    state.channelLoading = true;
+    loadChannels(channelsUrl.value).finally(() => {
+      state.channelLoading = false;
+    });
+    return;
+  }
+  renderChannels();
+}
+
+$("open-channels").addEventListener("click", openChannels);
+
+$("channels-close").addEventListener("click", () => {
+  channelsSection.hidden = true;
+});
+
+channelsForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const url = channelsUrl.value.trim();
+  if (url) loadChannels(url);
+});
+
+channelsFilter.addEventListener("input", () => {
+  state.channelFilter = channelsFilter.value;
+  renderChannels();
+});
+
+channelsGroup.addEventListener("change", () => {
+  state.channelGroup = channelsGroup.value;
+  renderChannels();
+});
+
+channelsList.addEventListener("click", (event) => {
+  const button = event.target.closest(".ch-row");
+  if (!button) return;
+  const url = decodeURIComponent(button.dataset.url);
+  const channel = state.channels.find((entry) => entry.url === url);
+  if (channel) playChannel(channel);
+});
 
 /* The clip floats in the top corner. Its grip moves it anywhere, and a
    double-click on the grip puts it back in the corner. */

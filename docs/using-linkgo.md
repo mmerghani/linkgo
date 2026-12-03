@@ -113,6 +113,23 @@ click any library row to go back to the library order.
 Playlists store file paths, not copies. Renaming or deleting a file therefore leaves an entry pointing
 at the old path; it is skipped when the playlist plays, and shows as "not in the library" in the list.
 
+## Channels (IPTV lists)
+
+**Channels** takes a link to an `.m3u` or `.m3u8` playlist — the shape IPTV lists come in — and turns
+it into a picker: names from `#EXTINF`, groups from `group-title` (or `#EXTGRP`), logos from
+`tvg-logo`, relative stream addresses resolved against the playlist's own URL. Click a channel and it
+plays in the floating player, with **LIVE** in the clock and seeking switched off because a live
+stream has nothing to seek to. The address is remembered, so the panel reopens on the list you used
+last, and the filter box plus the group menu are how you get through a list of thousands — 400 matches
+are drawn at a time.
+
+Nothing is downloaded and nothing joins the library: a stream stays a stream, so it has no cover art,
+no tags and no place in playlists or the queue. HLS plays natively where the browser supports it
+(Safari, and Chromium on macOS); in browsers that do not, the page fetches `hls.js` from a CDN the
+first time a stream needs it, which means those lists need a connection to that CDN as well. The list
+itself is fetched by the local server over http or https only, so a playlist behind a login or a
+required header is out of scope.
+
 ## Lyrics
 
 While a track plays, the lines button in the player looks the song up on [LRCLIB](https://lrclib.net), a
