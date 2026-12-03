@@ -136,6 +136,11 @@ first time a stream needs it, which means those lists need a connection to that 
 itself is fetched by the local server over http or https only, so a playlist behind a login or a
 required header is out of scope.
 
+Whole-catalogue lists are fine: a playlist file may be up to 64 MB, and a list with more than 100,000
+channels is cut at that point rather than refused — the line above the picker says when a list was cut,
+so a short count never looks complete when it is not. A saved chip's count is corrected the next time
+you load that list, because the stream list itself changes upstream.
+
 When an address does not work the tab says which kind of failure it was, because the fix differs: an
 **HTTP 404** means the list has moved or been taken down, **that playlist is empty** means the file is
 there but holds no channels, **returned a web page** means the address is not a playlist at all, and

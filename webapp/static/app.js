@@ -2741,10 +2741,26 @@ async function loadChannels(url) {
     channelsSave.disabled = false;
     if (!channelsName.value.trim()) channelsName.value = channelNameFromUrl(url);
     const count = state.channels.length;
-    channelsNote.textContent = `${count} channel${count === 1 ? "" : "s"} in this list. Click one to play it.`;
+    channelsNote.textContent = data.truncated
+      ? `${count.toLocaleString()} channels shown — the list is longer than the ${count.toLocaleString()}-channel limit, so it was cut there. The group menu and filter still search what is loaded.`
+      : `${count} channel${count === 1 ? "" : "s"} in this list. Click one to play it.`;
     paintChannelGroups();
     paintChannelLists();
     renderChannels();
+
+    // A saved chip shows the count from when it was saved; correct it when the list has moved on.
+    const saved = state.channelLists.find((row) => row.url === url);
+    if (saved && saved.count !== count) {
+      saved.count = count;
+      paintChannelLists();
+      fetch(`/api/channels/lists/${saved.id}/count`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ count }),
+      }).catch(() => {
+        /* the chip keeps the old count for this session */
+      });
+    }
   } catch (err) {
     state.channels = [];
     state.channelUrl = "";

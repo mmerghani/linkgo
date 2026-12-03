@@ -62,7 +62,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "68"
+UI_VERSION = "70"
 
 
 # --------------------------------------------------------------------------- #
@@ -1061,18 +1061,20 @@ def export_playlist(playlist_id: str) -> dict:
 # channels: IPTV playlists
 # --------------------------------------------------------------------------- #
 
-CHANNEL_LIMIT = 5000
-CHANNEL_LIST_BYTES = 8 * 1024 * 1024
+CHANNEL_LIMIT = 100_000
+CHANNEL_LIST_BYTES = 64 * 1024 * 1024
 EXTINF_ATTRS = re.compile(r'([A-Za-z0-9_-]+)="([^"]*)"')
 
 
-def parse_m3u(text: str, base: str) -> List[dict]:
+def parse_m3u(text: str, base: str) -> tuple[List[dict], bool]:
     """Channels from an extended M3U: the #EXTINF attributes, then the stream URL.
 
     Handles #EXTGRP, skips the other directives (#EXTVLCOPT, #KODIPROP, #EXTM3U),
-    and resolves relative URLs against the playlist's own address.
+    and resolves relative URLs against the playlist's own address. The second
+    value says the list ran past CHANNEL_LIMIT and was cut there.
     """
     rows: List[dict] = []
+    truncated = False
     attrs: Dict[str, str] = {}
     name = ""
     group = ""
@@ -1110,8 +1112,9 @@ def parse_m3u(text: str, base: str) -> List[dict]:
         )
         name, attrs, group = "", {}, ""
         if len(rows) >= CHANNEL_LIMIT:
+            truncated = True
             break
-    return rows
+    return rows, truncated
 
 
 def _playlist_text(body: bytes, charset: Optional[str]) -> str:
@@ -1125,7 +1128,7 @@ def _playlist_text(body: bytes, charset: Optional[str]) -> str:
     return body.decode("utf-8", "replace")
 
 
-def _read_channels(link: str) -> List[dict]:
+def _read_channels(link: str) -> tuple[List[dict], bool]:
     """Fetch a playlist over http(s) and parse it, or explain why it could not."""
     parsed = urllib.parse.urlsplit(link)
     if parsed.scheme not in ("http", "https"):
@@ -1179,14 +1182,14 @@ def _read_channels(link: str) -> List[dict]:
         raise HTTPException(
             status_code=400, detail="That address returned a web page, not an .m3u playlist."
         )
-    rows = parse_m3u(text, final)
+    rows, truncated = parse_m3u(text, final)
     if not rows:
         if "#EXTM3U" in text.upper():
             raise HTTPException(
                 status_code=400, detail="That playlist is empty — it lists no channels."
             )
         raise HTTPException(status_code=400, detail="That link is not a playlist of channels.")
-    return rows
+    return rows, truncated
 
 
 @app.post("/api/channels")
@@ -1197,8 +1200,8 @@ def channels(payload: ChannelRequest) -> dict:
     joins the library — this only reads the list itself.
     """
     link = payload.url.strip()
-    rows = _read_channels(link)
-    return {"url": link, "count": len(rows), "channels": rows}
+    rows, truncated = _read_channels(link)
+    return {"url": link, "count": len(rows), "truncated": truncated, "channels": rows}
 
 
 # Saved playlists: the address, a name, and how many channels it had when read.
@@ -1261,7 +1264,7 @@ def save_channel_list(payload: ChannelListCreate) -> dict:
     """Keep a playlist address under a name, reading it once to be sure it works."""
     name = payload.name.strip()[:80] or "Playlist"
     link = payload.url.strip()
-    rows = _read_channels(link)
+    rows, _truncated = _read_channels(link)
     with CHANNELS_LOCK:
         saved = load_channel_lists()
         for row in saved:
@@ -1285,6 +1288,23 @@ def save_channel_list(payload: ChannelListCreate) -> dict:
         save_channel_lists(saved)
     row = next(item for item in saved if item["url"] == link)
     return {"list": row, "count": len(rows)}
+
+
+class ChannelListCount(BaseModel):
+    count: int
+
+
+@app.post("/api/channels/lists/{list_id}/count")
+def refresh_channel_list_count(list_id: str, payload: ChannelListCount) -> dict:
+    """A saved list can grow or shrink upstream; keep its chip honest."""
+    with CHANNELS_LOCK:
+        rows = load_channel_lists()
+        row = next((item for item in rows if item["id"] == list_id), None)
+        if row is None:
+            raise HTTPException(status_code=404, detail="That saved list is gone.")
+        row["count"] = max(int(payload.count), 0)
+        save_channel_lists(rows)
+    return {"list": row}
 
 
 @app.delete("/api/channels/lists/{list_id}")
