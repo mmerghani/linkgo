@@ -179,6 +179,7 @@
             <button id="channels-save" type="button" disabled>Save list</button>
           </div>
           <div class="ch-pin-links">
+            <button class="ch-pin-link" id="channels-headers" type="button" title="Send an API key or another request header with this feed">Feed headers</button>
             <button class="ch-pin-link" id="channels-pin" type="button" hidden>Set a PIN</button>
             <button class="ch-pin-link" id="channels-pin-forget" type="button" hidden>Forgot PIN?</button>
           </div>
@@ -192,7 +193,7 @@
         <div class="ch-head">
           <div class="ch-title">
             <h1 id="channels-heading">Channels</h1>
-            <p class="field-label" id="channels-note">Paste a link to an .m3u or .m3u8 playlist. A channel plays from its own stream in the floating player — nothing is downloaded and nothing joins the library.</p>
+            <p class="field-label" id="channels-note">Paste a link to an .m3u or .m3u8 playlist, or to a JSON channel feed. A channel plays from its own stream in the floating player — nothing is downloaded and nothing joins the library.</p>
           </div>
           <div class="ch-tools">
             <input id="channels-filter" type="search" placeholder="Search channels" aria-label="Search channels">
@@ -370,6 +371,20 @@
     <div class="pin-actions">
       <button class="ghost" id="ch-pin-cancel" type="button">Cancel</button>
       <button class="primary" id="ch-pin-go" type="submit">Lock</button>
+    </div>
+  </form>
+</div>
+
+<div class="pin-backdrop" id="ch-headers" hidden>
+  <form class="pin-card pin-card-wide" id="ch-headers-form" role="dialog" aria-modal="true" aria-labelledby="ch-headers-title" aria-describedby="ch-headers-note">
+    <p class="pin-title" id="ch-headers-title">Feed headers</p>
+    <p class="pin-note" id="ch-headers-note"></p>
+    <textarea class="pin-headers" id="ch-headers-input" rows="4" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Authorization: Bearer …" aria-label="Request headers, one Name: value per line"></textarea>
+    <p class="pin-forgot" id="ch-headers-saved"></p>
+    <div class="pin-actions">
+      <button class="ghost" id="ch-headers-remove" type="button">Remove</button>
+      <button class="ghost" id="ch-headers-cancel" type="button">Cancel</button>
+      <button class="primary" id="ch-headers-go" type="submit">Save</button>
     </div>
   </form>
 </div>

@@ -234,6 +234,28 @@ there but holds no channels, **returned a web page** means the address is not a 
 an **unverified certificate** means the server does not send the certificate chain it needs — Linkgo
 stops there rather than skip the check.
 
+### Feeds that need a key
+
+Some APIs answer only a request that carries a key. Put the feed's address in the box, press **Feed
+headers** under the saved lists, write one header per line as `Name: value` — `Authorization: Bearer
+…`, `X-Api-Key: …`, whatever the service documents — and press **Save**. The feed is read again at
+once, and that address is asked with those headers from then on; **Remove** deletes them again.
+
+The headers are kept by Linkgo in `~/Library/Application Support/Linkgo/feed_headers.json`, readable
+only by your account (mode 600), and they are sent from this Mac. They never reach the page: the card
+can tell you which names are set, never their values, so changing a key means pasting it again rather
+than reading the old one back. An entry is keyed by the feed's address; a bare host
+the value (`"api.example.com"`) covers every address on it, which is handy when one key is shared by
+several endpoints.
+
+They apply to the feed's own request, not to the streams inside it. A stream plays from its own
+address and keeps the `#EXTVLCOPT` or `referer`/`user_agent` headers its list gives it. When a feed
+answers **HTTP 401** or **HTTP 403** and nothing is saved for it, the message says so and points at
+this card.
+
+A key saved for an address is sent to that address each time you load it, and nowhere else: Linkgo
+does not test what the key can do, and does not follow it to another host after a redirect.
+
 ### Locking a list
 
 A saved list can be put behind a four-digit PIN: hover its chip in the rail and press the padlock. If

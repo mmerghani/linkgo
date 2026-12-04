@@ -122,6 +122,15 @@ const channelsFilter = $("channels-filter");
 const channelsGroups = $("channels-groups");
 const channelsHeading = $("channels-heading");
 const channelsSaved = $("channels-saved");
+const channelsHeaders = $("channels-headers");
+const headerBackdrop = $("ch-headers");
+const headerForm = $("ch-headers-form");
+const headerNote = $("ch-headers-note");
+const headerText = $("ch-headers-input");
+const headerSaved = $("ch-headers-saved");
+const headerGo = $("ch-headers-go");
+const headerRemove = $("ch-headers-remove");
+const headerCancel = $("ch-headers-cancel");
 const channelsFavs = $("channels-favs");
 const pinBackdrop = $("ch-pin");
 const pinForm = $("ch-pin-form");
@@ -3958,6 +3967,99 @@ channelsForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const url = channelsUrl.value.trim();
   if (url) loadChannels(url);
+});
+
+/* A feed that answers only to a request with a key. The headers are kept by the
+   server, in feed_headers.json, and never handed back to the page: what comes
+   back is the names that are set, so the token has no reason to sit in the DOM
+   after the card closes. */
+
+let headerFeedUrl = "";
+
+function closeHeaders() {
+  headerBackdrop.hidden = true;
+  headerText.value = "";
+  headerSaved.textContent = "";
+  headerFeedUrl = "";
+}
+
+async function openHeaders() {
+  const url = channelsUrl.value.trim();
+  if (!url.startsWith("http://") && !url.startsWith("https://")) {
+    channelsNote.textContent = "Paste the feed's address first, then press Feed headers.";
+    channelsUrl.focus();
+    return;
+  }
+  headerFeedUrl = url;
+  headerText.value = "";
+  headerNote.textContent =
+    "Sent with this feed's request, one per line as Name: value — Authorization: Bearer … or X-Api-Key: …. Linkgo keeps them on this Mac and never shows the values again.";
+  headerSaved.textContent = "";
+  headerBackdrop.hidden = false;
+  headerText.focus();
+  try {
+    const response = await fetch(`/api/channels/feed-headers?u=${encodeURIComponent(url)}`);
+    const data = await response.json().catch(() => ({}));
+    const names = Array.isArray(data.names) ? data.names : [];
+    if (data.key && names.length) {
+      headerSaved.textContent = `Set for ${data.key}: ${names.join(", ")}. Saving replaces them.`;
+    }
+  } catch (err) {
+    /* the card still works without knowing what is already set */
+  }
+}
+
+async function saveHeaderChange(url, text, removing) {
+  headerGo.disabled = true;
+  headerRemove.disabled = true;
+  try {
+    const response = await fetch(
+      removing ? "/api/channels/feed-headers/remove" : "/api/channels/feed-headers",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(removing ? { url } : { url, text }),
+      }
+    );
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || "That did not work.");
+    closeHeaders();
+    channelsNote.textContent = removing
+      ? "Headers removed. Reading the feed again…"
+      : `Headers saved (${(data.names || []).join(", ")}). Reading the feed again…`;
+    if (channelsUrl.value.trim() === url) loadChannels(url);
+  } catch (err) {
+    headerSaved.textContent = err.message || "That did not work.";
+  } finally {
+    headerGo.disabled = false;
+    headerRemove.disabled = false;
+  }
+}
+
+channelsHeaders.addEventListener("click", openHeaders);
+headerCancel.addEventListener("click", closeHeaders);
+headerBackdrop.addEventListener("click", (event) => {
+  if (event.target === headerBackdrop) closeHeaders();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !headerBackdrop.hidden) closeHeaders();
+});
+
+headerForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!headerFeedUrl) return;
+  const text = headerText.value.trim();
+  if (!text) {
+    headerSaved.textContent = "Write at least one header, or press Remove.";
+    headerText.focus();
+    return;
+  }
+  saveHeaderChange(headerFeedUrl, text, false);
+});
+
+headerRemove.addEventListener("click", () => {
+  if (!headerFeedUrl) return;
+  saveHeaderChange(headerFeedUrl, "", true);
 });
 
 

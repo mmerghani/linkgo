@@ -78,7 +78,9 @@ video that carries no artwork shows a frame from the clip instead of a grey plac
   (**no signal · host not found**; **Hide dead** removes them), and HLS plays through `hls.js`, fetched once, except in Safari. Channels
   that ask for their own `User-Agent` or `Referer` in `#EXTVLCOPT` — or that refuse the browser but
   answer the server — play through the local relay, marked **via relay** on the row. The relay only
-  fetches addresses a playlist it read actually named.
+  fetches addresses a playlist it read actually named. A feed API that needs a key takes it under
+  **Feed headers** — kept in `feed_headers.json` on this Mac and sent by the server, never handed to
+  the page.
 - Choose which folders under `~/Music` count as the library (Music.app keeps its own copies in
   `~/Music/Music/Media.localized`), and find duplicates — identical files or the same title and length
   — to clear out with a move to the Trash.

@@ -69,7 +69,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "92"
+UI_VERSION = "93"
 
 
 # --------------------------------------------------------------------------- #
@@ -1072,6 +1072,28 @@ CHANNEL_LIMIT = 100_000
 CHANNEL_LIST_BYTES = 64 * 1024 * 1024
 EXTINF_ATTRS = re.compile(r'([A-Za-z0-9_-]+)="([^"]*)"')
 
+# A feed behind an API key: the headers it needs are kept in this Mac's data
+# folder and sent from here, never handed to the page, so a token is not sitting
+# in the DOM or in the browser's storage. An entry is keyed by the feed's own
+# address, or by its host so one key covers every address on it.
+
+FEED_HEADERS_PATH = Path.home() / "Library" / "Application Support" / "Linkgo" / "feed_headers.json"
+FEED_HEADERS_LOCK = threading.Lock()
+FEED_HEADERS_MAX = 20
+FEED_HEADERS_BYTES = 4096
+HEADER_NAME = re.compile(r"[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}")
+# urllib builds these itself; letting a feed set them can break the request.
+HEADERS_LINKGO_SETS = {
+    "host",
+    "content-length",
+    "transfer-encoding",
+    "connection",
+    "upgrade",
+    "te",
+    "trailer",
+    "proxy-connection",
+}
+
 # Streams that only answer a request shaped the way their provider wants: lists
 # carry that in #EXTVLCOPT lines (VLC) or an #EXTHTTP JSON object (Xtream).
 STREAM_HEADER_NAMES = {
@@ -1462,6 +1484,108 @@ def _playlist_text(body: bytes, charset: Optional[str]) -> str:
     return body.decode("utf-8", "replace")
 
 
+def _clean_feed_headers(raw: object) -> Dict[str, str]:
+    """Only real header names, one line each, and nothing urllib sets itself."""
+    clean: Dict[str, str] = {}
+    if not isinstance(raw, dict):
+        return clean
+    for name, value in raw.items():
+        label = str(name).strip()
+        if not HEADER_NAME.fullmatch(label) or label.lower() in HEADERS_LINKGO_SETS:
+            continue
+        text = re.sub(r"[\r\n\x00]+", " ", str(value)).strip()[:1024]
+        if not text:
+            continue
+        clean[label] = text
+        if len(clean) >= FEED_HEADERS_MAX:
+            break
+    return clean
+
+
+def parse_feed_headers(text: str) -> Dict[str, str]:
+    """The card's lines, one `Name: value` each, as headers to send.
+
+    Refused rather than guessed at: a line without a colon, a name that is not a
+    header name, the same name twice, and a header urllib has to build itself.
+    """
+    raw: Dict[str, str] = {}
+    for number, line in enumerate(text.splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        name, colon, value = line.partition(":")
+        name = name.strip()
+        if not colon:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Line {number} has no colon — write each header as Name: value.",
+            )
+        if not HEADER_NAME.fullmatch(name):
+            raise HTTPException(
+                status_code=400, detail=f"Line {number} does not start with a header name."
+            )
+        if name.lower() in HEADERS_LINKGO_SETS:
+            raise HTTPException(
+                status_code=400, detail=f"{name} is set by Linkgo itself, so it cannot be added here."
+            )
+        if name in raw:
+            raise HTTPException(
+                status_code=400, detail=f"{name} is on two lines — keep one value for it."
+            )
+        if not value.strip():
+            raise HTTPException(
+                status_code=400, detail=f"{name} has no value on line {number}."
+            )
+        raw[name] = value.strip()
+    clean = _clean_feed_headers(raw)
+    if sum(len(name) + len(value) for name, value in clean.items()) > FEED_HEADERS_BYTES:
+        raise HTTPException(
+            status_code=400, detail="Those headers are longer than Linkgo will keep for a feed."
+        )
+    return clean
+
+
+def load_feed_headers() -> Dict[str, Dict[str, str]]:
+    try:
+        data = json.loads(FEED_HEADERS_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    feeds = data.get("feeds") if isinstance(data, dict) else None
+    if not isinstance(feeds, dict):
+        return {}
+    clean: Dict[str, Dict[str, str]] = {}
+    for key, value in feeds.items():
+        label = str(key).strip()
+        headers = _clean_feed_headers(value)
+        if label and headers:
+            clean[label] = headers
+    return clean
+
+
+def save_feed_headers(feeds: Dict[str, Dict[str, str]]) -> None:
+    """Written for this account only: the file holds credentials."""
+    FEED_HEADERS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    temp = FEED_HEADERS_PATH.with_name("feed_headers.tmp")
+    temp.write_text(json.dumps({"feeds": feeds}, indent=2, ensure_ascii=False), encoding="utf-8")
+    temp.chmod(0o600)
+    temp.replace(FEED_HEADERS_PATH)
+
+
+def feed_header_entry(url: str) -> tuple[str, Dict[str, str]]:
+    """Which saved entry answers for this address: the address itself if it is
+    saved, else its host. Empty when nothing is saved for it."""
+    link = (url or "").strip()
+    if not link:
+        return "", {}
+    feeds = load_feed_headers()
+    if link in feeds:
+        return link, feeds[link]
+    host = urllib.parse.urlsplit(link).hostname or ""
+    if host and host in feeds:
+        return host, feeds[host]
+    return "", {}
+
+
 def _read_channels(link: str, timeout: int = 20) -> tuple[List[dict], bool]:
     """Fetch a playlist over http(s) and parse it, or explain why it could not."""
     parsed = urllib.parse.urlsplit(link)
@@ -1470,9 +1594,16 @@ def _read_channels(link: str, timeout: int = 20) -> tuple[List[dict], bool]:
             status_code=400,
             detail="Paste an http(s) link to an .m3u or .m3u8 playlist, or to a JSON channel feed.",
         )
-    request = urllib.request.Request(
-        link, headers={"User-Agent": "Linkgo (local)", "Accept": "*/*"}
-    )
+    # A feed behind an API key says so in feed_headers.json; those headers are
+    # sent from here, and a feed's own User-Agent replaces Linkgo's rather than
+    # joining it as a second header.
+    outgoing = {"User-Agent": STREAM_UA, "Accept": "*/*"}
+    _key, extra = feed_header_entry(link)
+    for name, value in extra.items():
+        for existing in [key for key in outgoing if key.lower() == name.lower()]:
+            outgoing.pop(existing)
+        outgoing[name] = value
+    request = urllib.request.Request(link, headers=outgoing)
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             body = response.read(CHANNEL_LIST_BYTES + 1)
@@ -1488,8 +1619,11 @@ def _read_channels(link: str, timeout: int = 20) -> tuple[List[dict], bool]:
                     "The list has probably moved or been taken down."
                 ),
             ) from exc
+        hint = ""
+        if exc.code in (401, 403) and not feed_header_entry(link)[1]:
+            hint = " If this feed needs an API key, add it under Feed headers."
         raise HTTPException(
-            status_code=400, detail=f"The server answered HTTP {exc.code} {exc.reason}."
+            status_code=400, detail=f"The server answered HTTP {exc.code} {exc.reason}.{hint}"
         ) from exc
     except urllib.error.URLError as exc:
         reason = str(getattr(exc, "reason", exc))
@@ -1570,6 +1704,55 @@ def channels(payload: ChannelRequest) -> dict:
     for row in rows:
         _allow_stream(row["url"])
     return {"url": link, "count": len(rows), "truncated": truncated, "channels": rows}
+
+
+class FeedHeaderSet(BaseModel):
+    url: str
+    text: str = ""
+
+
+class FeedHeaderRemove(BaseModel):
+    url: str
+
+
+@app.get("/api/channels/feed-headers")
+def get_feed_headers(u: str = "") -> dict:
+    """The header names saved for a feed — never the values, so a page that is
+    not meant to hold the token cannot read it back."""
+    key, headers = feed_header_entry(u)
+    return {"url": u, "key": key, "names": sorted(headers)}
+
+
+@app.post("/api/channels/feed-headers")
+def set_feed_headers(payload: FeedHeaderSet) -> dict:
+    """Keep the headers a feed's API asks for, and send them with it from now on."""
+    link = payload.url.strip()
+    if not link.startswith(("http://", "https://")):
+        raise HTTPException(
+            status_code=400, detail="Paste the feed's address first, then add its headers."
+        )
+    headers = parse_feed_headers(payload.text)
+    if not headers:
+        raise HTTPException(
+            status_code=400, detail="Nothing to save — write each header as Name: value."
+        )
+    with FEED_HEADERS_LOCK:
+        feeds = load_feed_headers()
+        feeds[link] = headers
+        save_feed_headers(feeds)
+    return {"url": link, "names": sorted(headers)}
+
+
+@app.post("/api/channels/feed-headers/remove")
+def remove_feed_headers(payload: FeedHeaderRemove) -> dict:
+    link = payload.url.strip()
+    with FEED_HEADERS_LOCK:
+        feeds = load_feed_headers()
+        key = link if link in feeds else (urllib.parse.urlsplit(link).hostname or "")
+        removed = feeds.pop(key, None) is not None
+        if removed:
+            save_feed_headers(feeds)
+    return {"ok": True, "removed": removed}
 
 
 class ProbeItem(BaseModel):
