@@ -10,6 +10,9 @@ Paste one link per line into the field at the top and press **Download** (or jus
 
 - Spotify links go to spotDL, which also writes tags, cover art and lyrics.
 - Everything else — YouTube, SoundCloud, TikTok, Instagram, … — goes to yt-dlp.
+- A TikTok photo post (a slideshow, `tiktok.com/@someone/photo/…`) is downloaded as its sound: the
+  post's music track as a tagged `.mp3`. The pictures themselves are not part of the download —
+  **Record a Tab** captures the slideshow if you want it as video.
 - Only `http://` and `https://` links are accepted, and a link already in the batch is ignored.
 - Some pages play audio but never serve a file. Linkgo does not scrape those pages: the job stops
   with a note pointing at **Record a Tab**, which captures what the tab is already playing.

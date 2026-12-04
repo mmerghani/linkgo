@@ -62,6 +62,12 @@ MEDIA_EXT = AUDIO_EXT | VIDEO_EXT
 SCAN_LIMIT = 5000
 
 SPOTIFY_RE = re.compile(r"open\.spotify\.com/(?:intl-[a-z-]+/)?(track|album|playlist|artist)/", re.I)
+# A TikTok photo post (a slideshow) is only ever served as its sound: yt-dlp's
+# TikTok extractor knows "/video/" and not "/photo/", but the same id at the
+# embed address is read, and that is where the post's music track comes from.
+TIKTOK_PHOTO_RE = re.compile(
+    r"^https?://(?:www\.|m\.)?tiktok\.com/(?:@[\w.\-]+/)?photo/(?P<id>\d+)", re.I
+)
 PCT_RE = re.compile(r"(\d{1,3}(?:\.\d+)?)%")
 RANGE_RE = re.compile(r"bytes=(\d*)-(\d*)")
 BAD_NAME_RE = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
@@ -69,7 +75,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "94"
+UI_VERSION = "95"
 
 
 # --------------------------------------------------------------------------- #
@@ -615,6 +621,15 @@ def detect_kind(url: str) -> str:
     return "ytdlp"
 
 
+def download_url(url: str) -> str:
+    """The address to hand the downloader. A TikTok photo post is asked for by id
+    at its embed address, which yt-dlp reads; the pasted link is left untouched."""
+    photo = TIKTOK_PHOTO_RE.match(url)
+    if photo:
+        return f"https://www.tiktok.com/embed/{photo.group('id')}"
+    return url
+
+
 def build_command(job: Job) -> List[str]:
     if job.kind == "spotify":
         return _tool("spotdl") + [
@@ -625,8 +640,9 @@ def build_command(job: Job) -> List[str]:
             str(MUSIC_ROOT / "{title}.{output-ext}"),
         ]
 
+    url = download_url(job.url)
     command = _tool("yt-dlp") + [
-        job.url,
+        url,
         "--newline",
         "--no-mtime",
         "--embed-metadata",
@@ -634,7 +650,9 @@ def build_command(job: Job) -> List[str]:
         "-o",
         str(MUSIC_ROOT / "%(title)s.%(ext)s"),
     ]
-    if job.mode == "audio":
+    # A photo post has no video file to fetch, so either mode keeps its sound
+    # (tagged, with its cover art) rather than failing on a video format.
+    if job.mode == "audio" or url != job.url:
         return command + ["-x", "--audio-format", "mp3", "--audio-quality", "0"]
     return command + ["-f", "bv*+ba/b", "--merge-output-format", "mp4"]
 
