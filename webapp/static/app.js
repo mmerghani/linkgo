@@ -133,6 +133,7 @@ const pinForgot = $("ch-pin-forgot");
 const pinGo = $("ch-pin-go");
 const pinCancel = $("ch-pin-cancel");
 const channelsPin = $("channels-pin");
+const channelsPinForget = $("channels-pin-forget");
 const channelsFavsUnlock = $("channels-favs-unlock");
 const lockBackdrop = $("ch-locks");
 const lockNote = $("ch-locks-note");
@@ -3272,7 +3273,9 @@ function paintChannelLists() {
   const open = state.channelLists.filter((row) => !row.locked);
   const locked = lockedParts();
   channelsSaved.hidden = state.channelLists.length === 0;
-  channelsPin.hidden = !state.pinSet;
+  channelsPin.hidden = false;
+  channelsPin.textContent = state.pinSet ? "Change PIN" : "Set a PIN";
+  channelsPinForget.hidden = !state.pinSet;
   paintChannelScope();
   channelsSaved.innerHTML =
     open
@@ -3331,21 +3334,33 @@ function openPinDialog(action, row) {
   const lockingChannel = action === "lockchannel";
   const locking = action === "lock" || lockingChannel;
   const changing = action === "change";
+  const setting = action === "set";
+  const resetting = action === "reset";
+  // A lock made before any PIN exists is where the PIN gets chosen: once.
+  const choosing = setting || (locking && !state.pinSet);
   pinNew.hidden = !changing;
   pinNew.value = "";
+  pinInput.hidden = resetting;
   pinForgot.hidden = action !== "unlock" && action !== "review";
   pinInput.value = "";
   pinInput.setAttribute("aria-label", changing ? "Current four-digit PIN" : "Four-digit PIN");
-  if (changing) {
+  if (resetting) {
+    pinTitle.textContent = "Reset the PIN?";
+    pinNote.textContent =
+      "This deletes the PIN and opens every locked list and channel. Nothing stays locked, and a new PIN is needed before anything can be locked again.";
+  } else if (changing) {
     pinTitle.textContent = "Change your PIN";
     pinNote.textContent =
       "Enter the PIN you have now, then the new one. The old digits stop working the moment this is saved.";
+  } else if (choosing) {
+    pinTitle.textContent = locking ? `Choose a PIN to lock ${row.name}` : "Set your PIN";
+    pinNote.textContent = locking
+      ? "Four digits, asked once: after this a padlock locks in one click, and the digits come back only to open something. Forgot them? Forgot PIN? clears everything."
+      : "Four digits. A padlock then locks a list or a channel in one click, and the digits are only asked to open something again. If they are forgotten, Forgot PIN? under the lists clears them and opens everything.";
   } else if (locking) {
     pinTitle.textContent = `Lock ${row.name}`;
     const hidden = lockingChannel ? "the channel leaves every list" : "the list leaves the rail";
-    pinNote.textContent = state.pinSet
-      ? `Enter your PIN. Once it is locked ${hidden}, the search and the player until you unlock it.`
-      : "Choose a 4-digit PIN. You will need it to unlock, so keep it somewhere you can find it.";
+    pinNote.textContent = `Enter your PIN. Once it is locked ${hidden}, the search and the player until you unlock it.`;
   } else if (action === "review") {
     pinTitle.textContent = "Locked lists and channels";
     pinNote.textContent =
@@ -3354,23 +3369,27 @@ function openPinDialog(action, row) {
     pinTitle.textContent = "Unlock";
     pinNote.textContent = unlockNote();
   }
-  pinGo.textContent = changing
-    ? "Save new PIN"
-    : locking
-      ? state.pinSet
-        ? "Lock"
-        : "Set PIN and lock"
-      : action === "review"
-        ? "Show"
-        : "Unlock";
+  pinGo.textContent = resetting
+    ? "Reset and open"
+    : changing
+      ? "Save new PIN"
+      : choosing
+        ? locking
+          ? "Set PIN and lock"
+          : "Save PIN"
+        : action === "review"
+          ? "Show"
+          : "Unlock";
   pinBackdrop.hidden = false;
-  pinInput.focus();
+  if (!resetting) pinInput.focus();
+  else pinGo.focus();
 }
 
 function closePinDialog() {
   pinBackdrop.hidden = true;
   pinPending = null;
   pinInput.value = "";
+  pinInput.hidden = false;
   pinNew.value = "";
   pinNew.hidden = true;
   pinForgot.hidden = true;
@@ -3428,6 +3447,60 @@ async function openLocks() {
     return;
   }
   renderLocks();
+}
+
+/* Locking is one click once a PIN exists; the first lock without one is where
+   the PIN gets chosen, and that is the only time locking asks for anything. */
+function startLockChannel(row) {
+  if (!state.pinSet) {
+    openPinDialog("lockchannel", { ...row });
+    return;
+  }
+  void lockNow("lockchannel", { ...row });
+}
+
+function startLockList(row) {
+  if (!state.pinSet) {
+    openPinDialog("lock", row);
+    return;
+  }
+  void lockNow("lock", row);
+}
+
+async function lockNow(action, row) {
+  const lockingList = action === "lock";
+  const label = row.name || row.url;
+  try {
+    const response = await fetch(
+      lockingList ? `/api/channels/lists/${row.id}/lock` : "/api/channels/locks",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          lockingList
+            ? { pin: "" }
+            : {
+                url: row.url,
+                name: row.name || "",
+                group: row.group || (row.groups || [])[0] || "",
+                pin: "",
+              }
+        ),
+      }
+    );
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || "That could not be locked.");
+    state.pinSet = true;
+    lockedAnswers.clear();
+    await fetchChannelLists();
+    await fetchFavorites();
+    renderChannels();
+    flash(`“${label}” is locked.`, false);
+    if (lockingList) forgetLockedList(row.url);
+    else if (state.playing && state.playing.path === row.url) stopStream();
+  } catch (err) {
+    flash(err.message || "That could not be locked.", true);
+  }
 }
 
 async function afterLockChange(message) {
@@ -3510,7 +3583,33 @@ async function submitPin() {
   if (!entry) return;
   const pin = pinInput.value.replace(/\D/g, "").slice(0, 4);
   const changing = entry.action === "change";
+  const setting = entry.action === "set";
   const nextPin = pinNew.value.replace(/\D/g, "").slice(0, 4);
+  if (entry.action === "reset") {
+    pinGo.disabled = true;
+    try {
+      const response = await fetch("/api/channels/pin/reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || "That did not work.");
+      lockPin = "";
+      closePinDialog();
+      state.pinSet = false;
+      lockedAnswers.clear();
+      await fetchChannelLists();
+      await fetchFavorites();
+      renderChannels();
+      flash("The PIN is cleared and everything locked is open. Set a new PIN whenever you want.", false);
+    } catch (err) {
+      pinNote.textContent = err.message || "That did not work.";
+    } finally {
+      pinGo.disabled = false;
+    }
+    return;
+  }
   if (pin.length !== 4) {
     pinNote.textContent = "A PIN is four digits.";
     pinInput.focus();
@@ -3542,13 +3641,14 @@ async function submitPin() {
     }
     return;
   }
+  const wasSet = state.pinSet;
   pinGo.disabled = true;
   try {
     const lockingList = entry.action === "lock";
     const lockingChannel = entry.action === "lockchannel";
     const locking = lockingList || lockingChannel;
     const response = await fetch(
-      changing
+      changing || setting
         ? "/api/channels/lists/pin"
         : lockingList
           ? `/api/channels/lists/${entry.row.id}/lock`
@@ -3559,8 +3659,8 @@ async function submitPin() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(
-          changing
-            ? { current: pin, next: nextPin }
+          changing || setting
+            ? { current: changing ? pin : "", next: changing ? nextPin : pin }
             : lockingChannel
               ? {
                   url: entry.row.url,
@@ -3578,18 +3678,30 @@ async function submitPin() {
     state.pinSet = true;
     lockedAnswers.clear();
     if (changing) {
+      lockPin = "";
       await fetchChannelLists();
       flash("Your PIN is changed. Use the new digits from now on.", false);
+      return;
+    }
+    if (setting) {
+      await fetchChannelLists();
+      flash("Your PIN is set. A padlock now locks in one click.", false);
       return;
     }
     await fetchChannelLists();
     await fetchFavorites();
     renderChannels();
     if (lockingChannel) {
-      flash(`“${entry.row.name}” is locked.`, false);
+      flash(
+        `“${entry.row.name}” is locked.${wasSet ? "" : " Remember the PIN you just chose — it is only asked to open something."}`,
+        false
+      );
       if (state.playing && state.playing.path === entry.row.url) stopStream();
     } else if (lockingList) {
-      flash(`“${entry.row.name}” is locked.`, false);
+      flash(
+        `“${entry.row.name}” is locked.${wasSet ? "" : " Remember the PIN you just chose — it is only asked to open something."}`,
+        false
+      );
       forgetLockedList(entry.row.url);
     } else {
       flash("Everything locked is open again.", false);
@@ -3608,7 +3720,8 @@ pinForm.addEventListener("submit", (event) => {
   submitPin();
 });
 pinCancel.addEventListener("click", closePinDialog);
-channelsPin.addEventListener("click", () => openPinDialog("change", null));
+channelsPin.addEventListener("click", () => openPinDialog(state.pinSet ? "change" : "set", null));
+channelsPinForget.addEventListener("click", () => openPinDialog("reset", null));
 pinInput.addEventListener("input", () => {
   pinInput.value = pinInput.value.replace(/\D/g, "").slice(0, 4);
 });
@@ -3892,7 +4005,7 @@ channelsFavList.addEventListener("click", (event) => {
   if (padlock) {
     const url = decodeURIComponent(padlock.dataset.lockUrl);
     const row = state.favorites.find((item) => item.url === url);
-    if (row) openPinDialog("lockchannel", favoriteChannel(row));
+    if (row) startLockChannel(favoriteChannel(row));
     return;
   }
   const move = event.target.closest(".ch-fav-move");
@@ -3930,7 +4043,7 @@ channelsList.addEventListener("click", (event) => {
   if (padlock) {
     const url = decodeURIComponent(padlock.dataset.lockUrl);
     const channel = channelByUrl(url);
-    if (channel) openPinDialog("lockchannel", { ...channel, name: favoriteLabel(channel) });
+    if (channel) startLockChannel({ ...channel, name: favoriteLabel(channel) });
     return;
   }
   const star = event.target.closest(".ch-star");
@@ -4027,7 +4140,7 @@ channelsSaved.addEventListener("click", async (event) => {
   const lock = event.target.closest(".ch-saved-lock");
   if (lock) {
     const row = state.channelLists.find((entry) => entry.id === lock.dataset.lock);
-    if (row) openPinDialog("lock", row);
+    if (row) startLockList(row);
     return;
   }
   if (event.target.closest(".ch-saved-unlock")) {

@@ -224,8 +224,9 @@ stops there rather than skip the check.
 
 ### Locking a list
 
-A saved list can be put behind a four-digit PIN: hover its chip in the rail and press the padlock.
-The first lock chooses the PIN, and that same PIN locks and unlocks from then on. A locked list is
+A saved list can be put behind a four-digit PIN: hover its chip in the rail and press the padlock. If
+no PIN is set yet, that first lock is where one is chosen; after that a padlock locks at once, and the
+digits are asked only to open something again. A locked list is
 not drawn in the rail — a line stands where it was, saying what is hidden, `2 lists locked` — it is
 not read when you load it, it is not read for **All lists** search, so its channels cannot turn up in
 a result, and none of its streams are served, including a favourite kept from before the lock.
@@ -239,8 +240,8 @@ answers this browser directly never passes through Linkgo's relay at all: the pa
 
 A single channel can be locked on its own, without locking the list it came from, and it does not
 matter which list showed it to you: hover any card — in the loaded list's grid, in an **All lists**
-result, or in **My channels** — and press the padlock beside the star. The first lock chooses the PIN
-if none is set; after that the same four digits lock and unlock.
+result, or in **My channels** — and press the padlock beside the star. It locks on that click, like a list: only the very first lock,
+when no PIN exists yet, asks you to choose one.
 
 The lock follows the address, not the screen you found it on. A locked channel leaves **every** list it
 appears in: its card is gone from the grid, **All lists** search cannot return it, a copy kept in **My
@@ -269,15 +270,29 @@ list whose address cannot be read when the app starts is unknown to the player u
 so a favourite from the days before the lock could still play. Lock the list again, or remove such a
 favourite, if that matters.
 
-### Changing or resetting the PIN
+### Setting, changing and forgetting the PIN
 
-**Change it.** Under the saved lists in the rail, **Change PIN** asks for the digits you have now and
-then the new ones; the old digits stop working the moment it is saved. The same card is what **2
-locked** opens, so you do not have to go looking for the button.
+There is one place for the PIN: under the saved lists in the rail. With no PIN yet it reads **Set a
+PIN**; once one exists it reads **Change PIN**, with **Forgot PIN?** beside it.
 
-**Forgotten it.** Nothing inside the app can recover the digits, because `settings.json` holds only a
-PBKDF2 hash of them — but the reset is one command, and it is this one. Quit Linkgo first (the app's
-**Quit** button), then paste this into Terminal and press Return:
+**Setting it.** Press **Set a PIN**, or simply press a padlock — the first lock is where the PIN gets
+chosen. That is the only time locking asks for anything: after it, a padlock on a list or on a card
+locks it in one click, with no card in the way.
+
+**Changing it.** **Change PIN** asks for the digits you have now and then the new ones; the old digits
+stop working the moment it is saved.
+
+**Forgotten it.** Press **Forgot PIN?** under the saved lists. The card says what it will do — clear the
+PIN, open every locked list and channel, leave nothing hidden — and **Reset and open** does exactly
+that, with no Terminal and no restart. Set a new PIN whenever you like; the next padlock asks for one.
+
+The reset asks for no digits because the lock is a household curtain, not encryption: `channels.json`
+holds each list's address in plain text, so anyone with your account can already read it. What the PIN
+buys is that the lists are off the screen and their streams are not served; what the reset buys is a
+way back that never costs a saved list.
+
+If Linkgo itself will not start, the same reset runs from outside it. Quit the app first, then paste
+this into Terminal and press Return:
 
 ```sh
 python3 - <<'PY'
@@ -301,13 +316,9 @@ print("PIN cleared, locked lists and channels opened")
 PY
 ```
 
-Open Linkgo again: every list and channel is back, nothing is locked, and the next padlock asks you
-to choose a new PIN. Quitting first matters — the app reads `settings.json` as it goes and keeps the locked
-addresses in memory, so a reset while it runs is only half a reset.
-
-The reset needs your own account and a Terminal, which is the same thing that makes this a household
-curtain rather than encryption: whoever can run that command can open the lists anyway. What it gives
-you is a way back from a forgotten PIN without losing a single saved list.
+Open Linkgo again: every list and channel is back, nothing is locked, and the next padlock asks you to
+choose a new PIN. Quitting first matters — the app reads `settings.json` as it goes and keeps the
+locked addresses in memory, so a reset while it runs is only half a reset.
 
 ## Lyrics
 

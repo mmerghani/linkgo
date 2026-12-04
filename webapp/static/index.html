@@ -178,7 +178,10 @@
             <input id="channels-name" type="text" maxlength="80" autocomplete="off" placeholder="Name this list" aria-label="Name for this list">
             <button id="channels-save" type="button" disabled>Save list</button>
           </div>
-          <button class="ch-pin-link" id="channels-pin" type="button" hidden>Change PIN</button>
+          <div class="ch-pin-links">
+            <button class="ch-pin-link" id="channels-pin" type="button" hidden>Set a PIN</button>
+            <button class="ch-pin-link" id="channels-pin-forget" type="button" hidden>Forgot PIN?</button>
+          </div>
         </div>
         <div class="ch-rail-block">
           <p class="ch-rail-cap">Groups</p>
@@ -363,7 +366,7 @@
     <p class="pin-note" id="ch-pin-note"></p>
     <input class="pin-input" id="ch-pin-input" type="password" inputmode="numeric" autocomplete="off" maxlength="4" aria-label="Four-digit PIN" placeholder="••••">
     <input class="pin-input" id="ch-pin-new" type="password" inputmode="numeric" autocomplete="off" maxlength="4" aria-label="New four-digit PIN" placeholder="new PIN" hidden>
-    <p class="pin-forgot" id="ch-pin-forgot" hidden>Forgotten it? The reset is in the docs, under “Locking a list”.</p>
+    <p class="pin-forgot" id="ch-pin-forgot" hidden>Forgotten it? Press <strong>Forgot PIN?</strong> under the saved lists — it clears the PIN and opens every lock.</p>
     <div class="pin-actions">
       <button class="ghost" id="ch-pin-cancel" type="button">Cancel</button>
       <button class="primary" id="ch-pin-go" type="submit">Lock</button>

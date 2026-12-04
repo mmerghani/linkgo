@@ -69,7 +69,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "90"
+UI_VERSION = "91"
 
 
 # --------------------------------------------------------------------------- #
@@ -1852,21 +1852,20 @@ class ListUnlock(BaseModel):
 def lock_channel_list(list_id: str, payload: ListLock) -> dict:
     """Lock one saved list behind the PIN: hidden, unreadable, unplayable.
 
-    The first lock chooses the PIN; every lock and unlock after it needs the
-    same four digits, so a lock cannot be put on someone else's list either.
-    The list is read once here so its channels are known and can be refused
-    from now on, including a favourite kept from before the lock.
+    Locking is the safe direction, so it asks for nothing once a PIN exists;
+    the first lock without one chooses it and that is the only time a lock asks
+    for digits. Opening is the end that needs them. The list is read once here
+    so its channels are known and can be refused from now on, including a
+    favourite kept from before the lock.
     """
     with CHANNELS_LOCK:
         row = next((item for item in load_channel_lists() if item["id"] == list_id), None)
     if row is None:
         raise HTTPException(status_code=404, detail="That saved list is gone.")
-    given = _clean_pin(payload.pin)
-    if pin_is_set():
-        if not pin_matches(given):
-            raise HTTPException(status_code=403, detail="That PIN is not right.")
-    else:
-        set_pin(given)
+    # Locking asks for the PIN once in a lifetime: the first lock chooses it, and
+    # after that a padlock is one click. Opening is where the digits matter.
+    if not pin_is_set():
+        set_pin(_clean_pin(payload.pin))
     with CHANNELS_LOCK:
         rows = load_channel_lists()
         row = next((item for item in rows if item["id"] == list_id), None)
@@ -1885,21 +1884,42 @@ class PinChange(BaseModel):
 
 @app.post("/api/channels/lists/pin")
 def change_pin(payload: PinChange) -> dict:
-    """Change the PIN: the digits you have now buy you new ones.
+    """Set the PIN, or change it: the digits you have now buy you new ones.
 
-    Nothing here can recover a forgotten PIN, and that is on purpose: the file
-    holds only a hash. The way back is the documented reset — delete the
-    `parental_pin` record in settings.json, which makes the next lock ask for a
-    new PIN.
+    With no PIN yet there is nothing to prove, so this sets the first one. A
+    forgotten PIN cannot be recovered here and that is on purpose — the file
+    holds only a hash. The way back is "Forgot PIN?" in the app, which calls
+    the reset below and opens everything.
     """
-    if not pin_is_set():
-        raise HTTPException(
-            status_code=400, detail="No PIN is set yet — the first lock chooses one."
-        )
-    if not pin_matches(_clean_pin(payload.current)):
+    if pin_is_set() and not pin_matches(_clean_pin(payload.current)):
         raise HTTPException(status_code=403, detail="That PIN is not right.")
     set_pin(_clean_pin(payload.next))
     return {"ok": True, "pinSet": True}
+
+
+@app.post("/api/channels/pin/reset")
+def reset_pin() -> dict:
+    """Clear the PIN and open every lock, so a forgotten PIN is never a dead end.
+
+    No digits are asked for: whoever is at this Mac can already read the files,
+    which is the same reason the lock is a household curtain. The card that
+    offers this says so before it runs.
+    """
+    with PARENTAL_LOCK:
+        data = _settings_dict()
+        data.pop("parental_pin", None)
+        SETTINGS_PATH.parent.mkdir(parents=True, exist_ok=True)
+        SETTINGS_PATH.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    with CHANNELS_LOCK:
+        rows = load_channel_lists()
+        for row in rows:
+            row["locked"] = False
+        save_channel_lists(rows)
+        save_locked_channels([])
+    with PARENTAL_LOCK:
+        LOCKED_STREAMS.clear()
+        LOCKED_CHANNEL_URLS.clear()
+    return {"ok": True, "pinSet": False}
 
 
 # Locked channels live beside the saved lists, as addresses and the names they
@@ -1970,12 +1990,8 @@ def lock_one_channel(payload: ChannelLock) -> dict:
     link = payload.url.strip()
     if not link.startswith(("http://", "https://")):
         raise HTTPException(status_code=400, detail="A channel has to be a web stream.")
-    given = _clean_pin(payload.pin)
-    if pin_is_set():
-        if not pin_matches(given):
-            raise HTTPException(status_code=403, detail="That PIN is not right.")
-    else:
-        set_pin(given)
+    if not pin_is_set():
+        set_pin(_clean_pin(payload.pin))
     with CHANNELS_LOCK:
         rows = load_locked_channels()
         if not any(row["url"] == link for row in rows):
