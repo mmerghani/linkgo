@@ -3026,7 +3026,7 @@ click any library row to go back to the library order.</p>
 at the old path; it is skipped when the playlist plays, and shows as "not in the library" in the list.</p>
 <h2 id="channels-iptv-lists">Channels (IPTV lists)<a class="headerlink" href="#channels-iptv-lists" title="Permanent link">¤</a></h2>
 <p><strong>Channels</strong> — the third tab, beside <strong>Paste a Link</strong> and <strong>Record a Tab</strong> — takes a link to an <code>.m3u</code>
-or <code>.m3u8</code> playlist, the shape IPTV lists come in, and lays it out as a screen of its own: a rail of
+or <code>.m3u8</code> playlist — or to a JSON feed of the same channels — and lays it out as a screen of its own: a rail of
 saved lists and groups down the left, a grid of channel cards on the right. Each card carries the
 channel's name from <code>#EXTINF</code>, its groups from <code>group-title</code> (or <code>#EXTGRP</code>) and its logo from
 <code>tvg-logo</code>, and relative stream addresses are resolved against the playlist's own URL. Click a card
@@ -3034,6 +3034,16 @@ and it plays in the floating player, with <strong>LIVE</strong> in the clock and
 stream has nothing to seek to. A <code>group-title</code> of <code>Movies;Series</code> counts as both groups, so the group
 rail lists real groups with how many channels each holds, and the search box matches names and groups
 alike — 400 matches are drawn at a time, so narrow the search to reach the rest.</p>
+<p>A list does not have to be an <code>.m3u</code>. Many services publish their channels from an API instead, and the
+same box takes such an address: the answer is walked for objects that name a stream address, and each
+one becomes a card with the name, groups, logo and per-stream headers it carries. Field names differ
+from feed to feed — <code>stream_url</code>, <code>streamUrl</code>, <code>url</code>, <code>link</code>, <code>hls</code>, <code>m3u8</code> for the address; <code>name</code>,
+<code>title</code>, <code>channel_name</code> for the label; <code>logo</code>, <code>image</code>, <code>icon</code> for the picture; <code>group</code>, <code>category</code>,
+<code>group-title</code> for the rail — so there is nothing to configure. A feed that puts a <code>referer</code> or a
+<code>user_agent</code> beside a stream keeps it, and plays through the relay exactly as an <code>#EXTVLCOPT</code> channel
+does. Nested feeds work too: an object holding a list of streams gives its own name to the streams
+under it, and a bare array of <code>.m3u8</code> addresses is read as a list of channels. What a feed gives is
+what you get — Linkgo reads it when you load or save it, and not again until you load it.</p>
 <p>Next to the search box, <strong>All lists</strong> searches every list you have saved at the same time, not only
 the one that is loaded. The lists are read once, when you switch it on, and kept in memory for a
 quarter of an hour, so typing a query then scans what was read instead of downloading seven playlists
@@ -3115,7 +3125,8 @@ so a short count never looks complete when it is not. A saved chip's count is co
 you load that list, because the stream list itself changes upstream.</p>
 <p>When an address does not work the tab says which kind of failure it was, because the fix differs: an
 <strong>HTTP 404</strong> means the list has moved or been taken down, <strong>that playlist is empty</strong> means the file is
-there but holds no channels, <strong>returned a web page</strong> means the address is not a playlist at all, and
+there but holds no channels, <strong>returned a web page</strong> means the address is not a playlist at all,
+<strong>that feed lists no channels</strong> means a JSON answer named no stream address in it, and
 an <strong>unverified certificate</strong> means the server does not send the certificate chain it needs — Linkgo
 stops there rather than skip the check.</p>
 <h3 id="locking-a-list">Locking a list<a class="headerlink" href="#locking-a-list" title="Permanent link">¤</a></h3>
