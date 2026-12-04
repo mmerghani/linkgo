@@ -69,7 +69,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "93"
+UI_VERSION = "94"
 
 
 # --------------------------------------------------------------------------- #
@@ -1344,6 +1344,25 @@ JSON_HEADER_BLOCKS = ("headers", "http_headers", "httpHeaders", "http-headers")
 # A feed nested deeper than this is a page of JSON, not a channel list.
 JSON_DEPTH = 12
 
+# iptv-org's API is an index of addresses: a record names a channel id and a
+# feed, and carries neither a logo nor a category. Those live in two much larger
+# files, which are what its generated .m3u playlists are built from. They are
+# fetched once, trimmed to what a card needs, and kept on disk, so its JSON feed
+# renders like one of its playlists without carrying 12 MB of metadata into
+# every read.
+
+IPTV_API = "https://iptv-org.github.io/api/"
+IPTV_META_DIR = Path.home() / "Library" / "Application Support" / "Linkgo" / "iptv-org"
+IPTV_META_FILES = ("channels.json", "logos.json")
+IPTV_META_TTL = 7 * 24 * 60 * 60
+IPTV_META_RETRY = 60 * 60
+IPTV_META_BYTES = 64 * 1024 * 1024
+IPTV_META_LOCK = threading.Lock()
+IPTV_META_MEMORY: dict = {"stamp": None, "channels": {}, "logos": {}}
+# A channel id is a channel's name and its country, "AjmanTV.ae". A plain word
+# under `channel` is a title, not an id, and is left alone.
+IPTV_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\.[a-z]{2}")
+
 
 def _json_text(item: dict, keys: tuple) -> str:
     """The first of these fields that holds text or a number."""
@@ -1418,7 +1437,164 @@ def _json_row(item: dict, base: str, hint: str = "") -> Optional[dict]:
     if headers:
         row["headers"] = dict(headers)
         row["h"] = _header_token(headers)
+    # Kept only so a feed of ids can be dressed from iptv-org's metadata; the
+    # row gives it up before it reaches the page.
+    ident = _json_text(item, ("channel", "channel_id", "channelId"))
+    if ident and IPTV_ID.fullmatch(ident):
+        row["_id"] = {
+            "channel": ident,
+            "feed": _json_text(item, ("feed", "feed_id", "feedId")),
+        }
     return row
+
+
+def _iptv_category(slug: object) -> str:
+    """"general" -> "General": the words the generated playlists use."""
+    return str(slug).replace("-", " ").replace("_", " ").strip().title()
+
+
+def _iptv_have_files() -> bool:
+    return all((IPTV_META_DIR / name).exists() for name in IPTV_META_FILES)
+
+
+def _iptv_mark_attempt(ok: bool) -> None:
+    """When the metadata was last tried, so a dead network is retried hourly
+    rather than on every feed read."""
+    try:
+        IPTV_META_DIR.mkdir(parents=True, exist_ok=True)
+        (IPTV_META_DIR / "fetched.json").write_text(
+            json.dumps({"at": int(time.time()), "ok": ok}), encoding="utf-8"
+        )
+    except OSError:
+        pass
+
+
+def _iptv_needs_refresh() -> bool:
+    if not _iptv_have_files():
+        return True
+    try:
+        stamp = json.loads((IPTV_META_DIR / "fetched.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return True
+    if not isinstance(stamp, dict):
+        return True
+    try:
+        at = float(stamp.get("at") or 0)
+    except (TypeError, ValueError):
+        return True
+    window = IPTV_META_TTL if stamp.get("ok") else IPTV_META_RETRY
+    return (time.time() - at) > window
+
+
+def _iptv_fetch(name: str) -> List[dict]:
+    request = urllib.request.Request(
+        IPTV_API + name, headers={"User-Agent": STREAM_UA, "Accept": "application/json"}
+    )
+    with urllib.request.urlopen(request, timeout=90) as response:
+        body = response.read(IPTV_META_BYTES + 1)
+    if len(body) > IPTV_META_BYTES:
+        raise ValueError(f"{name} is larger than Linkgo will keep")
+    data = json.loads(body.decode("utf-8", "replace"))
+    return data if isinstance(data, list) else []
+
+
+def _iptv_refresh() -> None:
+    """Fetch iptv-org's metadata and keep only what a card needs."""
+    channels: Dict[str, List[str]] = {}
+    for item in _iptv_fetch("channels.json"):
+        if not isinstance(item, dict):
+            continue
+        cid = str(item.get("id") or "").strip()
+        names: List[str] = []
+        for slug in item.get("categories") or []:
+            name = _iptv_category(slug)
+            if name and name not in names:
+                names.append(name)
+        if cid and names:
+            channels[cid] = names
+
+    logos: Dict[str, str] = {}
+    best: Dict[str, tuple] = {}
+    for item in _iptv_fetch("logos.json"):
+        if not isinstance(item, dict):
+            continue
+        cid = str(item.get("channel") or "").strip()
+        url = str(item.get("url") or "").strip()
+        if not cid or not url.startswith(("http://", "https://")):
+            continue
+        key = cid + "|" + str(item.get("feed") or "").strip()
+        try:
+            width = int(item.get("width") or 0)
+        except (TypeError, ValueError):
+            width = 0
+        # A logo in use beats an orphaned one; among those the widest wins.
+        score = (1 if item.get("in_use") else 0, width)
+        if key not in best or score > best[key]:
+            best[key] = score
+            logos[key] = url
+
+    IPTV_META_DIR.mkdir(parents=True, exist_ok=True)
+    for name, payload in (("channels.json", channels), ("logos.json", logos)):
+        temp = IPTV_META_DIR / (name + ".tmp")
+        temp.write_text(
+            json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+        )
+        temp.replace(IPTV_META_DIR / name)
+    _iptv_mark_attempt(True)
+
+
+def _iptv_metadata() -> tuple[Dict[str, List[str]], Dict[str, str]]:
+    """The trimmed id maps, refreshed when stale, read from memory in between."""
+    with IPTV_META_LOCK:
+        if _iptv_needs_refresh():
+            try:
+                _iptv_refresh()
+            except (OSError, ValueError, urllib.error.URLError, http.client.HTTPException):
+                # A week-old logo still dresses a card, and metadata that cannot
+                # be fetched is no reason to refuse the feed itself.
+                _iptv_mark_attempt(False)
+        if not _iptv_have_files():
+            return {}, {}
+        try:
+            stamp = tuple((IPTV_META_DIR / name).stat().st_mtime for name in IPTV_META_FILES)
+            if IPTV_META_MEMORY["stamp"] == stamp:
+                return IPTV_META_MEMORY["channels"], IPTV_META_MEMORY["logos"]
+            channels = json.loads((IPTV_META_DIR / "channels.json").read_text(encoding="utf-8"))
+            logos = json.loads((IPTV_META_DIR / "logos.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}, {}
+        channels = channels if isinstance(channels, dict) else {}
+        logos = logos if isinstance(logos, dict) else {}
+        IPTV_META_MEMORY.update({"stamp": stamp, "channels": channels, "logos": logos})
+        return channels, logos
+
+
+def _iptv_enrich(rows: List[dict], base: str) -> List[dict]:
+    """Dress iptv-org's own feed from its metadata.
+
+    streams.json names a channel and a feed and carries neither a logo nor a
+    category; its playlists are generated by joining the same records with
+    channels.json and logos.json. The id is the only way to ask those files, so
+    every row gives its id up here whether or not the join runs — a row on its
+    way to the page has no use for one.
+    """
+    idents = [row.pop("_id", None) for row in rows]
+    host = urllib.parse.urlsplit(base).hostname or ""
+    if host != "iptv-org.github.io" or not any(idents):
+        return rows
+    channels, logos = _iptv_metadata()
+    if not channels and not logos:
+        return rows
+    for row, ident in zip(rows, idents):
+        if not ident:
+            continue
+        channel = ident.get("channel") or ""
+        feed = ident.get("feed") or ""
+        if not row["logo"]:
+            row["logo"] = logos.get(channel + "|" + feed) or logos.get(channel + "|") or ""
+        if not row["groups"]:
+            row["groups"] = list(channels.get(channel, []))
+    return rows
 
 
 def parse_channel_json(text: str, base: str) -> tuple[List[dict], bool]:
@@ -1667,6 +1843,7 @@ def _read_channels(link: str, timeout: int = 20) -> tuple[List[dict], bool]:
             raise HTTPException(
                 status_code=400, detail="That feed is not valid JSON, so its channels could not be read."
             ) from None
+        rows = _iptv_enrich(rows, final)
         if not rows:
             raise HTTPException(
                 status_code=400,

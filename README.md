@@ -80,7 +80,9 @@ video that carries no artwork shows a frame from the clip instead of a grey plac
   answer the server — play through the local relay, marked **via relay** on the row. The relay only
   fetches addresses a playlist it read actually named. A feed API that needs a key takes it under
   **Feed headers** — kept in `feed_headers.json` on this Mac and sent by the server, never handed to
-  the page.
+  the page. iptv-org's own `streams.json` API is dressed from that project's channel and logo files
+  — trimmed and cached in `Application Support/Linkgo/iptv-org` — so its cards carry the logos and
+  groups its playlists do.
 - Choose which folders under `~/Music` count as the library (Music.app keeps its own copies in
   `~/Music/Music/Media.localized`), and find duplicates — identical files or the same title and length
   — to clear out with a move to the Trash.

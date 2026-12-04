@@ -136,6 +136,26 @@ does. Nested feeds work too: an object holding a list of streams gives its own n
 under it, and a bare array of `.m3u8` addresses is read as a list of channels. What a feed gives is
 what you get — Linkgo reads it when you load or save it, and not again until you load it.
 
+### iptv-org's API
+
+`https://iptv-org.github.io/api/streams.json` is an index of stream addresses rather than a
+catalogue: a record names the channel id, the feed, the address and its quality, and carries no logo
+and no category at all. Pasted as it is, its cards are plain. Linkgo knows that feed and dresses it
+from the two files iptv-org's own playlists are built from — `channels.json` for the categories and
+`logos.json` for the pictures — joining on the channel id and feed, so it renders like the
+`countries/*.m3u` and `categories/*.m3u` lists do.
+
+Those two files are about 12 MB together, so only what a card needs is kept: ids to categories, and
+`id|feed` to the best logo, in `~/Library/Application Support/Linkgo/iptv-org/` (a couple of
+megabytes). They are fetched again when a week old, and asked once an hour after a failure. The first
+load of the feed is slower while that happens; afterwards it is a lookup. The join runs only for
+`iptv-org.github.io` addresses that carry channel ids — every other JSON feed, and every `.m3u`, is
+left exactly as it was — and a row that brings its own logo or group keeps it. A channel the metadata
+does not know, including the 2,271 rows in `streams.json` with no channel id at all, keeps a plain
+card.
+
+The playlists remain the simpler route: they are this same join, already done upstream.
+
 Next to the search box, **All lists** searches every list you have saved at the same time, not only
 the one that is loaded. The lists are read once, when you switch it on, and kept in memory for a
 quarter of an hour, so typing a query then scans what was read instead of downloading seven playlists
