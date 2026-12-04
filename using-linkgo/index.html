@@ -621,6 +621,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#seeing-what-is-locked" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Seeing what is locked
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#changing-or-resetting-the-pin" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3110,10 +3121,9 @@ stops there rather than skip the check.</p>
 <h3 id="locking-a-list">Locking a list<a class="headerlink" href="#locking-a-list" title="Permanent link">¤</a></h3>
 <p>A saved list can be put behind a four-digit PIN: hover its chip in the rail and press the padlock.
 The first lock chooses the PIN, and that same PIN locks and unlocks from then on. A locked list is
-not drawn in the rail — one line, <strong>2 locked</strong>, stands where it was — it is not read when you load
-it, it is not read for <strong>All lists</strong> search, so its channels cannot turn up in a result, and none of
-its streams are served, including a favourite kept from before the lock. Pressing <strong>2 locked</strong> asks
-for the PIN and brings every locked list back at once; there is one PIN, so there is one door.</p>
+not drawn in the rail — a line stands where it was, saying what is hidden, <code>2 lists locked</code> — it is
+not read when you load it, it is not read for <strong>All lists</strong> search, so its channels cannot turn up in
+a result, and none of its streams are served, including a favourite kept from before the lock.</p>
 <p>A channel kept in <strong>My channels</strong> from a locked list is left out of that row while the list is locked
 — the note counts it, <code>23 kept · 1 locked</code> — and put back when the list is unlocked. Clicking a card
 that came from a locked list is refused before anything starts, which matters because a stream that
@@ -3127,8 +3137,15 @@ if none is set; after that the same four digits lock and unlock.</p>
 appears in: its card is gone from the grid, <strong>All lists</strong> search cannot return it, a copy kept in <strong>My
 channels</strong> leaves that row too (the note counts it, <code>25 kept · 1 locked</code>), and its stream is refused.
 The lists themselves stay open and their other channels play as usual.</p>
-<p>The rail's <strong>N locked</strong> line counts lists and channels together, and appears as soon as either kind is
-locked. One PIN opens everything, so <strong>Unlock</strong> brings back whichever of the two is locked.</p>
+<p>The rail's line says what is hidden rather than a bare count — <code>2 lists locked</code>, <code>3 channels locked</code>,
+or <code>2 lists · 3 channels locked</code> when both are — and it appears as soon as anything is locked.</p>
+<h3 id="seeing-what-is-locked">Seeing what is locked<a class="headerlink" href="#seeing-what-is-locked" title="Permanent link">¤</a></h3>
+<p>Press that line, or <strong>Locked (N)</strong> beside <strong>My channels</strong>, and the PIN opens a panel that lists what
+the lock is hiding: <strong>Locked lists</strong> by name with their channel counts, then <strong>Locked channels</strong> with
+the group they came from. Each row has an <strong>Unlock</strong> button that lifts that one lock and nothing else,
+and <strong>Unlock everything</strong> at the foot of the panel opens the lot. The panel is behind the PIN because
+the names it shows are exactly what the lock is for; once it is open, the digits stay in the page's
+memory until you reload, so opening one more row does not ask again.</p>
 <p>Locking the list you are watching empties the grid and the tab says the list is locked, because the
 page may no longer read it.</p>
 <p>The PIN is kept in <code>settings.json</code> as a PBKDF2 hash, never as the digits. Two limits are worth being
