@@ -24,6 +24,7 @@ const state = {
   channelGroup: "",
   channelLoading: false,
   channelLists: [],
+  lockedChannels: [],
   pinSet: false,
   channelUrl: "",
   channelHealth: {}, // stream url -> "direct" | "proxy" | false, from the last check
@@ -2837,6 +2838,8 @@ function searchResults() {
 /* Everything the grid is showing: the loaded list, or a search of them all. */
 function visibleChannelRows() {
   let rows = searchAllActive() ? searchResults() : state.channels.filter(channelMatches);
+  const locked = lockedUrls();
+  if (locked.size) rows = rows.filter((channel) => !locked.has(channel.url));
   if (state.channelHideDead) rows = rows.filter((channel) => !channelIsDead(channel));
   return rows;
 }
@@ -2989,6 +2992,7 @@ function renderChannels() {
           </span>
         </button>
         ${starButton(channel.url, Boolean(kept), favoriteLabel(channel))}
+        <button class="ch-card-lock" type="button" data-lock-url="${encodeURIComponent(channel.url)}" title="Lock this channel" aria-label="Lock ${escapeHtml(favoriteLabel(channel))} behind your PIN">${LOCK_ICON}</button>
       </li>`;
     })
     .join("");
@@ -3226,6 +3230,21 @@ function channelNameFromUrl(url) {
   }
 }
 
+/* The channels locked one by one, from whatever list they came from. */
+async function fetchLockedChannels() {
+  try {
+    const response = await fetch("/api/channels/locks");
+    const data = await response.json().catch(() => ({}));
+    state.lockedChannels = Array.isArray(data.channels) ? data.channels : [];
+  } catch (err) {
+    /* keep what this session already knows */
+  }
+}
+
+function lockedUrls() {
+  return new Set(state.lockedChannels.map((row) => row.url));
+}
+
 async function fetchChannelLists() {
   try {
     const response = await fetch("/api/channels/lists");
@@ -3235,6 +3254,7 @@ async function fetchChannelLists() {
   } catch (err) {
     state.channelLists = [];
   }
+  await fetchLockedChannels();
   paintChannelLists();
 }
 
@@ -3245,7 +3265,7 @@ const LOCK_ICON =
 
 function paintChannelLists() {
   const open = state.channelLists.filter((row) => !row.locked);
-  const locked = state.channelLists.length - open.length;
+  const locked = state.channelLists.length - open.length + state.lockedChannels.length;
   channelsSaved.hidden = state.channelLists.length === 0;
   channelsPin.hidden = !state.pinSet;
   paintChannelScope();
@@ -3275,13 +3295,13 @@ function paintChannelLists() {
 let pinPending = null;
 
 function lockedCount() {
-  return state.channelLists.filter((row) => row.locked).length;
+  return state.channelLists.filter((row) => row.locked).length + state.lockedChannels.length;
 }
 
 /* Everything a PIN opens: the lists and the channels locked on their own. */
 function unlockNote() {
-  const lists = lockedCount();
-  const channels = state.favorites.filter((row) => row.locked).length;
+  const lists = state.channelLists.filter((row) => row.locked).length;
+  const channels = state.lockedChannels.length;
   const parts = [];
   if (lists) parts.push(`${lists} locked list${lists === 1 ? "" : "s"}`);
   if (channels) parts.push(`${channels} locked channel${channels === 1 ? "" : "s"}`);
@@ -3290,7 +3310,8 @@ function unlockNote() {
 
 function openPinDialog(action, row) {
   pinPending = { action, row };
-  const locking = action === "lock" || action === "lockfav";
+  const lockingChannel = action === "lockchannel";
+  const locking = action === "lock" || lockingChannel;
   const changing = action === "change";
   pinNew.hidden = !changing;
   pinNew.value = "";
@@ -3303,7 +3324,7 @@ function openPinDialog(action, row) {
       "Enter the PIN you have now, then the new one. The old digits stop working the moment this is saved.";
   } else if (locking) {
     pinTitle.textContent = `Lock ${row.name}`;
-    const hidden = action === "lockfav" ? "the channel leaves My channels" : "the list leaves the rail";
+    const hidden = lockingChannel ? "the channel leaves every list" : "the list leaves the rail";
     pinNote.textContent = state.pinSet
       ? `Enter your PIN. Once it is locked ${hidden}, the search and the player until you unlock it.`
       : "Choose a 4-digit PIN. You will need it to unlock, so keep it somewhere you can find it.";
@@ -3373,7 +3394,7 @@ async function submitPin() {
   pinGo.disabled = true;
   try {
     const lockingList = entry.action === "lock";
-    const lockingChannel = entry.action === "lockfav";
+    const lockingChannel = entry.action === "lockchannel";
     const locking = lockingList || lockingChannel;
     const response = await fetch(
       changing
@@ -3381,12 +3402,23 @@ async function submitPin() {
         : lockingList
           ? `/api/channels/lists/${entry.row.id}/lock`
           : lockingChannel
-            ? `/api/channels/favorites/${entry.row.id}/lock`
+            ? "/api/channels/locks"
             : "/api/channels/lists/unlock",
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(changing ? { current: pin, next: nextPin } : { pin }),
+        body: JSON.stringify(
+          changing
+            ? { current: pin, next: nextPin }
+            : lockingChannel
+              ? {
+                  url: entry.row.url,
+                  name: entry.row.name || "",
+                  group: entry.row.group || (entry.row.groups || [])[0] || "",
+                  pin,
+                }
+              : { pin }
+        ),
       }
     );
     const data = await response.json().catch(() => ({}));
@@ -3401,6 +3433,7 @@ async function submitPin() {
     }
     await fetchChannelLists();
     await fetchFavorites();
+    renderChannels();
     if (lockingChannel) {
       flash(`“${entry.row.name}” is locked.`, false);
       if (state.playing && state.playing.path === entry.row.url) stopStream();
@@ -3527,7 +3560,7 @@ function renderFavorites() {
           </span>
         </button>
         ${starButton(row.url, true, row.name)}
-        <button class="ch-fav-lock" type="button" data-lock-fav="${row.id}" title="Lock this channel" aria-label="Lock ${escapeHtml(row.name)} behind your PIN">${LOCK_ICON}</button>
+        <button class="ch-fav-lock" type="button" data-lock-url="${encodeURIComponent(row.url)}" title="Lock this channel" aria-label="Lock ${escapeHtml(row.name)} behind your PIN">${LOCK_ICON}</button>
       </li>`
     )
     .join("");
@@ -3704,8 +3737,9 @@ channelsFavList.addEventListener("click", (event) => {
   }
   const padlock = event.target.closest(".ch-fav-lock");
   if (padlock) {
-    const row = state.favorites.find((item) => item.id === padlock.dataset.lockFav);
-    if (row) openPinDialog("lockfav", row);
+    const url = decodeURIComponent(padlock.dataset.lockUrl);
+    const row = state.favorites.find((item) => item.url === url);
+    if (row) openPinDialog("lockchannel", favoriteChannel(row));
     return;
   }
   const move = event.target.closest(".ch-fav-move");
@@ -3739,6 +3773,13 @@ channelsFavList.addEventListener("keydown", (event) => {
 });
 
 channelsList.addEventListener("click", (event) => {
+  const padlock = event.target.closest(".ch-card-lock");
+  if (padlock) {
+    const url = decodeURIComponent(padlock.dataset.lockUrl);
+    const channel = channelByUrl(url);
+    if (channel) openPinDialog("lockchannel", { ...channel, name: favoriteLabel(channel) });
+    return;
+  }
   const star = event.target.closest(".ch-star");
   if (star) {
     const url = decodeURIComponent(star.dataset.star);

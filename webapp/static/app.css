@@ -2477,7 +2477,8 @@ body.channels-mode .readout-actions .ghost:not(#quit) { display: none; }
 .ch-star.is-on:hover { color: var(--green-hover); }
 
 /* the padlock on a kept channel sits beside the star, quiet until you are on it */
-.ch-fav-lock {
+.ch-fav-lock,
+.ch-card-lock {
   position: absolute;
   top: 8px;
   right: 36px;
@@ -2496,8 +2497,11 @@ body.channels-mode .readout-actions .ghost:not(#quit) { display: none; }
 }
 
 .ch-card:hover .ch-fav-lock,
-.ch-fav-lock:focus-visible { opacity: 1; color: var(--muted-strong); background: rgba(255, 255, 255, 0.06); }
-.ch-fav-lock:hover { color: var(--text); }
+.ch-card:hover .ch-card-lock,
+.ch-fav-lock:focus-visible,
+.ch-card-lock:focus-visible { opacity: 1; color: var(--muted-strong); background: rgba(255, 255, 255, 0.06); }
+.ch-fav-lock:hover,
+.ch-card-lock:hover { color: var(--text); }
 
 .ch-card .ch-row { padding-right: 70px; }
 

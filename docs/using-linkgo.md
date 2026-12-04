@@ -238,16 +238,18 @@ answers this browser directly never passes through Linkgo's relay at all: the pa
 
 ### Locking one channel
 
-A single channel can be locked on its own, without locking the list it came from. Hover its card in
-**My channels** and press the padlock beside the star; the first lock chooses the PIN if you have not
-set one, the same PIN locks and unlocks it after that. While the channel is locked its card leaves the
-row, the note counts it (`25 kept · 1 locked`) and an **Unlock 1** button waits beside **Edit**. The
-list stays in the rail and its other channels play as usual. The locked channel is left out of **All
-lists** results and refused wherever else it turns up — including a row still in the loaded list's
-grid — because the refusal is about the address, not the screen you found it on.
+A single channel can be locked on its own, without locking the list it came from, and it does not
+matter which list showed it to you: hover any card — in the loaded list's grid, in an **All lists**
+result, or in **My channels** — and press the padlock beside the star. The first lock chooses the PIN
+if none is set; after that the same four digits lock and unlock.
 
-One PIN opens everything — the lists and the channels — so there is one door: **Unlock** brings back
-whichever of the two is locked.
+The lock follows the address, not the screen you found it on. A locked channel leaves **every** list it
+appears in: its card is gone from the grid, **All lists** search cannot return it, a copy kept in **My
+channels** leaves that row too (the note counts it, `25 kept · 1 locked`), and its stream is refused.
+The lists themselves stay open and their other channels play as usual.
+
+The rail's **N locked** line counts lists and channels together, and appears as soon as either kind is
+locked. One PIN opens everything, so **Unlock** brings back whichever of the two is locked.
 
 Locking the list you are watching empties the grid and the tab says the list is locked, because the
 page may no longer read it.
@@ -284,12 +286,9 @@ if lists.exists():
     for row in data.get("lists", []):
         row["locked"] = False
     lists.write_text(json.dumps(data, indent=2, ensure_ascii=False))
-kept = base / "favorites.json"
-if kept.exists():
-    data = json.loads(kept.read_text())
-    for row in data.get("favorites", []):
-        row.pop("locked", None)
-    kept.write_text(json.dumps(data, indent=2, ensure_ascii=False))
+locked = base / "locked_channels.json"
+if locked.exists():
+    locked.write_text(json.dumps({"channels": []}, indent=2))
 print("PIN cleared, locked lists and channels opened")
 PY
 ```
