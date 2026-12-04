@@ -610,6 +610,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#locking-one-channel" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Locking one channel
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#changing-or-resetting-the-pin" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3107,6 +3118,16 @@ for the PIN and brings every locked list back at once; there is one PIN, so ther
 — the note counts it, <code>23 kept · 1 locked</code> — and put back when the list is unlocked. Clicking a card
 that came from a locked list is refused before anything starts, which matters because a stream that
 answers this browser directly never passes through Linkgo's relay at all: the page asks first.</p>
+<h3 id="locking-one-channel">Locking one channel<a class="headerlink" href="#locking-one-channel" title="Permanent link">¤</a></h3>
+<p>A single channel can be locked on its own, without locking the list it came from. Hover its card in
+<strong>My channels</strong> and press the padlock beside the star; the first lock chooses the PIN if you have not
+set one, the same PIN locks and unlocks it after that. While the channel is locked its card leaves the
+row, the note counts it (<code>25 kept · 1 locked</code>) and an <strong>Unlock 1</strong> button waits beside <strong>Edit</strong>. The
+list stays in the rail and its other channels play as usual. The locked channel is left out of <strong>All
+lists</strong> results and refused wherever else it turns up — including a row still in the loaded list's
+grid — because the refusal is about the address, not the screen you found it on.</p>
+<p>One PIN opens everything — the lists and the channels — so there is one door: <strong>Unlock</strong> brings back
+whichever of the two is locked.</p>
 <p>Locking the list you are watching empties the grid and the tab says the list is locked, because the
 page may no longer read it.</p>
 <p>The PIN is kept in <code>settings.json</code> as a PBKDF2 hash, never as the digits. Two limits are worth being
@@ -3136,11 +3157,17 @@ PBKDF2 hash of them — but the reset is one command, and it is this one. Quit L
 <span class="s">    for row in data.get(&quot;lists&quot;, []):</span>
 <span class="s">        row[&quot;locked&quot;] = False</span>
 <span class="s">    lists.write_text(json.dumps(data, indent=2, ensure_ascii=False))</span>
-<span class="s">print(&quot;PIN cleared, locked lists opened&quot;)</span>
+<span class="s">kept = base / &quot;favorites.json&quot;</span>
+<span class="s">if kept.exists():</span>
+<span class="s">    data = json.loads(kept.read_text())</span>
+<span class="s">    for row in data.get(&quot;favorites&quot;, []):</span>
+<span class="s">        row.pop(&quot;locked&quot;, None)</span>
+<span class="s">    kept.write_text(json.dumps(data, indent=2, ensure_ascii=False))</span>
+<span class="s">print(&quot;PIN cleared, locked lists and channels opened&quot;)</span>
 <span class="s">PY</span>
 </code></pre></div>
-<p>Open Linkgo again: every list is back, nothing is locked, and the next padlock asks you to choose a
-new PIN. Quitting first matters — the app reads <code>settings.json</code> as it goes and keeps the locked
+<p>Open Linkgo again: every list and channel is back, nothing is locked, and the next padlock asks you
+to choose a new PIN. Quitting first matters — the app reads <code>settings.json</code> as it goes and keeps the locked
 addresses in memory, so a reset while it runs is only half a reset.</p>
 <p>The reset needs your own account and a Terminal, which is the same thing that makes this a household
 curtain rather than encryption: whoever can run that command can open the lists anyway. What it gives
