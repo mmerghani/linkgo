@@ -66,7 +66,8 @@ video that carries no artwork shows a frame from the clip instead of a grey plac
   is lined up. Playlists keep their own order in `~/Library/Application Support/Linkgo/playlists.json`
   and play through as a set, so next/previous and repeat follow the list, not the whole library, and
   each one saves into `~/Music` as an `.m3u8` for VLC or any player that reads playlists.
-- The **Channels** tab, beside Paste a Link and Record a Tab, loads an IPTV `.m3u`/`.m3u8` link into
+- The **Channels** tab, beside Paste a Link and Record a Tab, loads an IPTV `.m3u`/`.m3u8` link — or a
+  JSON channel feed from an API — into
   a screen of its own — a rail of saved lists and groups, a grid of cards with names, groups and logos,
   and a search box — and plays the stream in the floating player with LIVE in the clock. While it is
   open the library and its masthead buttons step aside; they come back untouched on the other tabs.

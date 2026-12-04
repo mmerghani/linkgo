@@ -116,7 +116,7 @@ at the old path; it is skipped when the playlist plays, and shows as "not in the
 ## Channels (IPTV lists)
 
 **Channels** — the third tab, beside **Paste a Link** and **Record a Tab** — takes a link to an `.m3u`
-or `.m3u8` playlist, the shape IPTV lists come in, and lays it out as a screen of its own: a rail of
+or `.m3u8` playlist — or to a JSON feed of the same channels — and lays it out as a screen of its own: a rail of
 saved lists and groups down the left, a grid of channel cards on the right. Each card carries the
 channel's name from `#EXTINF`, its groups from `group-title` (or `#EXTGRP`) and its logo from
 `tvg-logo`, and relative stream addresses are resolved against the playlist's own URL. Click a card
@@ -124,6 +124,17 @@ and it plays in the floating player, with **LIVE** in the clock and seeking swit
 stream has nothing to seek to. A `group-title` of `Movies;Series` counts as both groups, so the group
 rail lists real groups with how many channels each holds, and the search box matches names and groups
 alike — 400 matches are drawn at a time, so narrow the search to reach the rest.
+
+A list does not have to be an `.m3u`. Many services publish their channels from an API instead, and the
+same box takes such an address: the answer is walked for objects that name a stream address, and each
+one becomes a card with the name, groups, logo and per-stream headers it carries. Field names differ
+from feed to feed — `stream_url`, `streamUrl`, `url`, `link`, `hls`, `m3u8` for the address; `name`,
+`title`, `channel_name` for the label; `logo`, `image`, `icon` for the picture; `group`, `category`,
+`group-title` for the rail — so there is nothing to configure. A feed that puts a `referer` or a
+`user_agent` beside a stream keeps it, and plays through the relay exactly as an `#EXTVLCOPT` channel
+does. Nested feeds work too: an object holding a list of streams gives its own name to the streams
+under it, and a bare array of `.m3u8` addresses is read as a list of channels. What a feed gives is
+what you get — Linkgo reads it when you load or save it, and not again until you load it.
 
 Next to the search box, **All lists** searches every list you have saved at the same time, not only
 the one that is loaded. The lists are read once, when you switch it on, and kept in memory for a
@@ -218,7 +229,8 @@ you load that list, because the stream list itself changes upstream.
 
 When an address does not work the tab says which kind of failure it was, because the fix differs: an
 **HTTP 404** means the list has moved or been taken down, **that playlist is empty** means the file is
-there but holds no channels, **returned a web page** means the address is not a playlist at all, and
+there but holds no channels, **returned a web page** means the address is not a playlist at all,
+**that feed lists no channels** means a JSON answer named no stream address in it, and
 an **unverified certificate** means the server does not send the certificate chain it needs — Linkgo
 stops there rather than skip the check.
 

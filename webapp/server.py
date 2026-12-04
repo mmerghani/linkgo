@@ -69,7 +69,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "91"
+UI_VERSION = "92"
 
 
 # --------------------------------------------------------------------------- #
@@ -1065,7 +1065,7 @@ def export_playlist(playlist_id: str) -> dict:
 
 
 # --------------------------------------------------------------------------- #
-# channels: IPTV playlists
+# channels: IPTV playlists and channel feeds
 # --------------------------------------------------------------------------- #
 
 CHANNEL_LIMIT = 100_000
@@ -1250,6 +1250,207 @@ def parse_m3u(text: str, base: str) -> tuple[List[dict], bool]:
     return rows, truncated
 
 
+# A JSON feed is the other way channel lists are published: an API answers with
+# channel objects instead of #EXTINF lines, and calls the fields whatever it
+# likes. Each tuple below is tried in order and the first field present wins, so
+# a feed needs no configuration to be read. A feed whose objects name their own
+# headers keeps them, exactly as #EXTVLCOPT does for an .m3u.
+
+JSON_URL_KEYS = (
+    "stream_url",
+    "streamUrl",
+    "stream-url",
+    "streamURL",
+    "stream_url_nop2p",
+    "hls_url",
+    "hlsUrl",
+    "m3u8_url",
+    "m3u8Url",
+    "manifest_url",
+    "manifestUrl",
+    "playback_url",
+    "playbackUrl",
+    "url",
+    "link",
+    "stream",
+    "hls",
+    "m3u8",
+    "manifest",
+    "playlist",
+    "src",
+    "source",
+    "file",
+)
+JSON_NAME_KEYS = (
+    "name",
+    "title",
+    "channel_name",
+    "channelName",
+    "display_name",
+    "displayName",
+    "tvg_name",
+    "tvg-name",
+    "channel",
+    "label",
+)
+JSON_LOGO_KEYS = (
+    "logo",
+    "logo_url",
+    "logoUrl",
+    "tvg_logo",
+    "tvg-logo",
+    "image",
+    "image_url",
+    "imageUrl",
+    "icon",
+    "thumbnail",
+    "thumb",
+    "poster",
+    "picture",
+)
+JSON_GROUP_KEYS = (
+    "group_title",
+    "groupTitle",
+    "group-title",
+    "group",
+    "category",
+    "categories",
+    "section",
+    "genre",
+)
+JSON_HEADER_BLOCKS = ("headers", "http_headers", "httpHeaders", "http-headers")
+# A feed nested deeper than this is a page of JSON, not a channel list.
+JSON_DEPTH = 12
+
+
+def _json_text(item: dict, keys: tuple) -> str:
+    """The first of these fields that holds text or a number."""
+    for key in keys:
+        value = item.get(key)
+        if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+            continue
+        text = str(value).strip()
+        if text:
+            return text
+    return ""
+
+
+def _json_groups(item: dict) -> List[str]:
+    """group-title is often "Movies;Series", and some feeds send a list."""
+    for key in JSON_GROUP_KEYS:
+        value = item.get(key)
+        if isinstance(value, str):
+            parts = value.split(";")
+        elif isinstance(value, list):
+            parts = [str(part) for part in value]
+        else:
+            continue
+        parts = [part.strip() for part in parts if part.strip()]
+        if parts:
+            return list(dict.fromkeys(parts))
+    return []
+
+
+def _json_headers(item: dict) -> Dict[str, str]:
+    """A feed that needs a Referer or a user agent says so beside the stream."""
+    for key in JSON_HEADER_BLOCKS:
+        value = item.get(key)
+        if isinstance(value, dict):
+            clean = _clean_stream_headers(value)
+            if clean:
+                return clean
+    named: Dict[str, str] = {}
+    for key, header in (
+        ("referer", "referer"),
+        ("referrer", "referrer"),
+        ("user_agent", "user-agent"),
+        ("userAgent", "user-agent"),
+        ("user-agent", "user-agent"),
+        ("origin", "origin"),
+    ):
+        value = item.get(key)
+        if isinstance(value, str) and value.strip():
+            named[header] = value.strip()
+    return _clean_stream_headers(named)
+
+
+def _json_row(item: dict, base: str, hint: str = "") -> Optional[dict]:
+    """One channel object as a row, or None when it names no web address."""
+    raw = _json_text(item, JSON_URL_KEYS)
+    if not raw:
+        return None
+    target = urllib.parse.urljoin(base, raw)
+    parsed = urllib.parse.urlsplit(target)
+    if parsed.scheme not in ("http", "https"):
+        return None
+    row = {
+        "name": _json_text(item, JSON_NAME_KEYS)
+        or hint
+        or parsed.path.rsplit("/", 1)[-1]
+        or target,
+        "groups": _json_groups(item),
+        "logo": _json_text(item, JSON_LOGO_KEYS),
+        "url": target,
+    }
+    headers = _json_headers(item)
+    if headers:
+        row["headers"] = dict(headers)
+        row["h"] = _header_token(headers)
+    return row
+
+
+def parse_channel_json(text: str, base: str) -> tuple[List[dict], bool]:
+    """Channels from a JSON feed: every object that names a stream address.
+
+    The page wants rows, not JSON, so an API's answer becomes the same
+    {name, groups, logo, url, headers} rows an .m3u produces, in the order the
+    feed writes them. Addresses are resolved against the feed's own URL, so a
+    feed may name them relatively. An object that holds a list of streams lends
+    its own name to the streams under it, which is how a feed that groups its
+    addresses by channel is read aright. The second value says the feed held
+    more channels than CHANNEL_LIMIT and was cut there.
+    """
+    data = json.loads(text)
+    rows: List[dict] = []
+    seen = set()
+
+    def take(item: object, hint: str = "") -> None:
+        if len(rows) >= CHANNEL_LIMIT:
+            return
+        if isinstance(item, str):
+            # Some feeds are a bare array of stream addresses.
+            if ".m3u8" not in item and ".mpd" not in item:
+                return
+            item = {"url": item}
+        if not isinstance(item, dict):
+            return
+        row = _json_row(item, base, hint)
+        if row and row["url"] not in seen:
+            seen.add(row["url"])
+            rows.append(row)
+
+    def walk(node: object, hint: str = "", depth: int = 0) -> None:
+        if depth > JSON_DEPTH or len(rows) >= CHANNEL_LIMIT:
+            return
+        if isinstance(node, list):
+            for item in node:
+                if isinstance(item, (dict, str)):
+                    take(item, hint)
+                elif isinstance(item, list):
+                    walk(item, hint, depth + 1)
+            return
+        if isinstance(node, dict):
+            own = _json_text(node, JSON_NAME_KEYS) or hint
+            for value in node.values():
+                if isinstance(value, (list, dict)):
+                    walk(value, own, depth + 1)
+
+    if isinstance(data, dict):
+        take(data)
+    walk(data)
+    return rows, len(rows) >= CHANNEL_LIMIT
+
+
 def _playlist_text(body: bytes, charset: Optional[str]) -> str:
     """Community lists are often GBK or Latin-1, not UTF-8; try what the server says first."""
     candidates = [charset] if charset else []
@@ -1266,7 +1467,8 @@ def _read_channels(link: str, timeout: int = 20) -> tuple[List[dict], bool]:
     parsed = urllib.parse.urlsplit(link)
     if parsed.scheme not in ("http", "https"):
         raise HTTPException(
-            status_code=400, detail="Paste an http(s) link to an .m3u or .m3u8 playlist."
+            status_code=400,
+            detail="Paste an http(s) link to an .m3u or .m3u8 playlist, or to a JSON channel feed.",
         )
     request = urllib.request.Request(
         link, headers={"User-Agent": "Linkgo (local)", "Accept": "*/*"}
@@ -1311,10 +1513,33 @@ def _read_channels(link: str, timeout: int = 20) -> tuple[List[dict], bool]:
         raise HTTPException(status_code=400, detail="That playlist is too large to read.")
 
     text = _playlist_text(body, charset)
-    if content_type == "text/html" or text.lstrip()[:1] == "<":
+    opening = text.lstrip()[:1]
+    if content_type == "text/html" or opening == "<":
         raise HTTPException(
-            status_code=400, detail="That address returned a web page, not an .m3u playlist."
+            status_code=400,
+            detail="That address returned a web page, not a playlist or a channel feed.",
         )
+
+    # A JSON feed is the other published shape: the same rows, built from an
+    # API's objects instead of #EXTINF lines.
+    if opening in ("{", "[") or content_type == "application/json" or content_type.endswith("+json"):
+        if opening not in ("{", "["):
+            raise HTTPException(
+                status_code=400, detail="That address says it is JSON but did not return JSON."
+            )
+        try:
+            rows, truncated = parse_channel_json(text, final)
+        except ValueError:
+            raise HTTPException(
+                status_code=400, detail="That feed is not valid JSON, so its channels could not be read."
+            ) from None
+        if not rows:
+            raise HTTPException(
+                status_code=400,
+                detail="That feed lists no channels — nothing in it names a stream address.",
+            )
+        return rows, truncated
+
     rows, truncated = parse_m3u(text, final)
     if not rows:
         if "#EXTM3U" in text.upper():
