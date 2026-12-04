@@ -345,6 +345,18 @@
   </form>
 </div>
 
+<div class="lock-backdrop" id="ch-locks" hidden>
+  <div class="lock-card" id="ch-locks-card" role="dialog" aria-modal="true" aria-labelledby="ch-locks-title" aria-describedby="ch-locks-note">
+    <p class="lock-title" id="ch-locks-title">What is locked</p>
+    <p class="lock-note" id="ch-locks-note"></p>
+    <div class="lock-body" id="ch-locks-body"></div>
+    <div class="lock-actions">
+      <button class="ghost" id="ch-locks-close" type="button">Close</button>
+      <button class="primary" id="ch-locks-all" type="button">Unlock everything</button>
+    </div>
+  </div>
+</div>
+
 <div class="pin-backdrop" id="ch-pin" hidden>
   <form class="pin-card" id="ch-pin-form" role="dialog" aria-modal="true" aria-labelledby="ch-pin-title" aria-describedby="ch-pin-note">
     <p class="pin-title" id="ch-pin-title">Lock this list</p>

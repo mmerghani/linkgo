@@ -69,7 +69,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "89"
+UI_VERSION = "90"
 
 
 # --------------------------------------------------------------------------- #
@@ -1997,6 +1997,60 @@ def lock_one_channel(payload: ChannelLock) -> dict:
         LOCKED_CHANNEL_URLS.add(key)
     _forget_streams({key})
     return {"ok": True, "count": len(rows)}
+
+
+class PinCheck(BaseModel):
+    pin: str = ""
+
+
+@app.post("/api/channels/lists/verify")
+def verify_pin(payload: PinCheck) -> dict:
+    """Check a PIN without changing anything: the panel of locks asks first."""
+    if not pin_is_set():
+        raise HTTPException(status_code=400, detail="No PIN is set yet, so nothing is locked.")
+    if not pin_matches(_clean_pin(payload.pin)):
+        raise HTTPException(status_code=403, detail="That PIN is not right.")
+    return {"ok": True}
+
+
+@app.post("/api/channels/lists/{list_id}/unlock")
+def unlock_channel_list(list_id: str, payload: ListUnlock) -> dict:
+    """Open one locked list, leaving the other locks where they are."""
+    if pin_is_set() and not pin_matches(_clean_pin(payload.pin)):
+        raise HTTPException(status_code=403, detail="That PIN is not right.")
+    with CHANNELS_LOCK:
+        rows = load_channel_lists()
+        row = next((item for item in rows if item["id"] == list_id), None)
+        if row is None:
+            raise HTTPException(status_code=404, detail="That saved list is gone.")
+        row["locked"] = False
+        save_channel_lists(rows)
+    # Its channels are admitted again as soon as the list is read, so the set of
+    # addresses to refuse goes with the lock.
+    with PARENTAL_LOCK:
+        LOCKED_STREAMS.pop(list_id, None)
+    return {"list": row}
+
+
+class ChannelUnlock(BaseModel):
+    url: str
+    pin: str = ""
+
+
+@app.post("/api/channels/locks/remove")
+def unlock_one_channel(payload: ChannelUnlock) -> dict:
+    """Open one locked channel: the rest stay locked."""
+    if pin_is_set() and not pin_matches(_clean_pin(payload.pin)):
+        raise HTTPException(status_code=403, detail="That PIN is not right.")
+    link = payload.url.strip()
+    with CHANNELS_LOCK:
+        rows = load_locked_channels()
+        kept = [row for row in rows if row["url"] != link]
+        if len(kept) != len(rows):
+            save_locked_channels(kept)
+    with PARENTAL_LOCK:
+        LOCKED_CHANNEL_URLS.discard(_stream_key(link))
+    return {"count": len(kept)}
 
 
 @app.get("/api/channels/locked")

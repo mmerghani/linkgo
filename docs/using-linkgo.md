@@ -226,10 +226,9 @@ stops there rather than skip the check.
 
 A saved list can be put behind a four-digit PIN: hover its chip in the rail and press the padlock.
 The first lock chooses the PIN, and that same PIN locks and unlocks from then on. A locked list is
-not drawn in the rail — one line, **2 locked**, stands where it was — it is not read when you load
-it, it is not read for **All lists** search, so its channels cannot turn up in a result, and none of
-its streams are served, including a favourite kept from before the lock. Pressing **2 locked** asks
-for the PIN and brings every locked list back at once; there is one PIN, so there is one door.
+not drawn in the rail — a line stands where it was, saying what is hidden, `2 lists locked` — it is
+not read when you load it, it is not read for **All lists** search, so its channels cannot turn up in
+a result, and none of its streams are served, including a favourite kept from before the lock.
 
 A channel kept in **My channels** from a locked list is left out of that row while the list is locked
 — the note counts it, `23 kept · 1 locked` — and put back when the list is unlocked. Clicking a card
@@ -248,8 +247,17 @@ appears in: its card is gone from the grid, **All lists** search cannot return i
 channels** leaves that row too (the note counts it, `25 kept · 1 locked`), and its stream is refused.
 The lists themselves stay open and their other channels play as usual.
 
-The rail's **N locked** line counts lists and channels together, and appears as soon as either kind is
-locked. One PIN opens everything, so **Unlock** brings back whichever of the two is locked.
+The rail's line says what is hidden rather than a bare count — `2 lists locked`, `3 channels locked`,
+or `2 lists · 3 channels locked` when both are — and it appears as soon as anything is locked.
+
+### Seeing what is locked
+
+Press that line, or **Locked (N)** beside **My channels**, and the PIN opens a panel that lists what
+the lock is hiding: **Locked lists** by name with their channel counts, then **Locked channels** with
+the group they came from. Each row has an **Unlock** button that lifts that one lock and nothing else,
+and **Unlock everything** at the foot of the panel opens the lot. The panel is behind the PIN because
+the names it shows are exactly what the lock is for; once it is open, the digits stay in the page's
+memory until you reload, so opening one more row does not ask again.
 
 Locking the list you are watching empties the grid and the tab says the list is locked, because the
 page may no longer read it.
