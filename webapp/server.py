@@ -69,7 +69,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "86"
+UI_VERSION = "87"
 
 
 # --------------------------------------------------------------------------- #
@@ -1866,6 +1866,30 @@ def lock_channel_list(list_id: str, payload: ListLock) -> dict:
         save_channel_lists(rows)
     _remember_locked_list(row)
     return {"ok": True, "list": row, "pinSet": True}
+
+
+class PinChange(BaseModel):
+    current: str = ""
+    next: str = ""
+
+
+@app.post("/api/channels/lists/pin")
+def change_pin(payload: PinChange) -> dict:
+    """Change the PIN: the digits you have now buy you new ones.
+
+    Nothing here can recover a forgotten PIN, and that is on purpose: the file
+    holds only a hash. The way back is the documented reset — delete the
+    `parental_pin` record in settings.json, which makes the next lock ask for a
+    new PIN.
+    """
+    if not pin_is_set():
+        raise HTTPException(
+            status_code=400, detail="No PIN is set yet — the first lock chooses one."
+        )
+    if not pin_matches(_clean_pin(payload.current)):
+        raise HTTPException(status_code=403, detail="That PIN is not right.")
+    set_pin(_clean_pin(payload.next))
+    return {"ok": True, "pinSet": True}
 
 
 @app.get("/api/channels/locked")

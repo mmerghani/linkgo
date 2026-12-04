@@ -127,8 +127,11 @@ const pinForm = $("ch-pin-form");
 const pinTitle = $("ch-pin-title");
 const pinNote = $("ch-pin-note");
 const pinInput = $("ch-pin-input");
+const pinNew = $("ch-pin-new");
+const pinForgot = $("ch-pin-forgot");
 const pinGo = $("ch-pin-go");
 const pinCancel = $("ch-pin-cancel");
+const channelsPin = $("channels-pin");
 const channelsFavList = $("channels-fav-list");
 const channelsFavsEdit = $("channels-favs-edit");
 const channelsFavsNote = $("channels-favs-note");
@@ -3243,6 +3246,7 @@ function paintChannelLists() {
   const open = state.channelLists.filter((row) => !row.locked);
   const locked = state.channelLists.length - open.length;
   channelsSaved.hidden = state.channelLists.length === 0;
+  channelsPin.hidden = !state.pinSet;
   paintChannelScope();
   channelsSaved.innerHTML =
     open
@@ -3276,17 +3280,33 @@ function lockedCount() {
 function openPinDialog(action, row) {
   pinPending = { action, row };
   const locking = action === "lock";
-  pinTitle.textContent = locking ? `Lock ${row.name}` : "Unlock your lists";
-  if (locking) {
+  const changing = action === "change";
+  pinNew.hidden = !changing;
+  pinNew.value = "";
+  pinForgot.hidden = action !== "unlock";
+  pinInput.value = "";
+  pinInput.setAttribute("aria-label", changing ? "Current four-digit PIN" : "Four-digit PIN");
+  if (changing) {
+    pinTitle.textContent = "Change your PIN";
+    pinNote.textContent =
+      "Enter the PIN you have now, then the new one. The old digits stop working the moment this is saved.";
+  } else if (locking) {
+    pinTitle.textContent = `Lock ${row.name}`;
     pinNote.textContent = state.pinSet
       ? "Enter your PIN. The list leaves the rail, the search and the player until you unlock it."
       : "Choose a 4-digit PIN. You will need it to unlock, so keep it somewhere you can find it.";
   } else {
+    pinTitle.textContent = "Unlock your lists";
     const count = lockedCount();
     pinNote.textContent = `Enter your PIN to bring ${count} locked list${count === 1 ? "" : "s"} back.`;
   }
-  pinGo.textContent = locking ? (state.pinSet ? "Lock" : "Set PIN and lock") : "Unlock";
-  pinInput.value = "";
+  pinGo.textContent = changing
+    ? "Save new PIN"
+    : locking
+      ? state.pinSet
+        ? "Lock"
+        : "Set PIN and lock"
+      : "Unlock";
   pinBackdrop.hidden = false;
   pinInput.focus();
 }
@@ -3295,6 +3315,9 @@ function closePinDialog() {
   pinBackdrop.hidden = true;
   pinPending = null;
   pinInput.value = "";
+  pinNew.value = "";
+  pinNew.hidden = true;
+  pinForgot.hidden = true;
 }
 
 /* Locking the list you are watching empties the grid: the relay refuses the
@@ -3324,20 +3347,31 @@ async function submitPin() {
   const entry = pinPending;
   if (!entry) return;
   const pin = pinInput.value.replace(/\D/g, "").slice(0, 4);
+  const changing = entry.action === "change";
+  const nextPin = pinNew.value.replace(/\D/g, "").slice(0, 4);
   if (pin.length !== 4) {
     pinNote.textContent = "A PIN is four digits.";
     pinInput.focus();
+    return;
+  }
+  if (changing && nextPin.length !== 4) {
+    pinNote.textContent = "The new PIN is four digits too.";
+    pinNew.focus();
     return;
   }
   pinGo.disabled = true;
   try {
     const locking = entry.action === "lock";
     const response = await fetch(
-      locking ? `/api/channels/lists/${entry.row.id}/lock` : "/api/channels/lists/unlock",
+      changing
+        ? "/api/channels/lists/pin"
+        : locking
+          ? `/api/channels/lists/${entry.row.id}/lock`
+          : "/api/channels/lists/unlock",
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pin }),
+        body: JSON.stringify(changing ? { current: pin, next: nextPin } : { pin }),
       }
     );
     const data = await response.json().catch(() => ({}));
@@ -3345,6 +3379,11 @@ async function submitPin() {
     closePinDialog();
     state.pinSet = true;
     lockedAnswers.clear();
+    if (changing) {
+      await fetchChannelLists();
+      flash("Your PIN is changed. Use the new digits from now on.", false);
+      return;
+    }
     await fetchChannelLists();
     await fetchFavorites();
     if (locking) {
@@ -3367,6 +3406,7 @@ pinForm.addEventListener("submit", (event) => {
   submitPin();
 });
 pinCancel.addEventListener("click", closePinDialog);
+channelsPin.addEventListener("click", () => openPinDialog("change", null));
 pinInput.addEventListener("input", () => {
   pinInput.value = pinInput.value.replace(/\D/g, "").slice(0, 4);
 });

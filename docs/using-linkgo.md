@@ -246,6 +246,43 @@ list whose address cannot be read when the app starts is unknown to the player u
 so a favourite from the days before the lock could still play. Lock the list again, or remove such a
 favourite, if that matters.
 
+### Changing or resetting the PIN
+
+**Change it.** Under the saved lists in the rail, **Change PIN** asks for the digits you have now and
+then the new ones; the old digits stop working the moment it is saved. The same card is what **2
+locked** opens, so you do not have to go looking for the button.
+
+**Forgotten it.** Nothing inside the app can recover the digits, because `settings.json` holds only a
+PBKDF2 hash of them — but the reset is one command, and it is this one. Quit Linkgo first (the app's
+**Quit** button), then paste this into Terminal and press Return:
+
+```sh
+python3 - <<'PY'
+import json, pathlib
+base = pathlib.Path.home() / "Library" / "Application Support" / "Linkgo"
+settings = base / "settings.json"
+if settings.exists():
+    data = json.loads(settings.read_text())
+    data.pop("parental_pin", None)
+    settings.write_text(json.dumps(data, indent=2))
+lists = base / "channels.json"
+if lists.exists():
+    data = json.loads(lists.read_text())
+    for row in data.get("lists", []):
+        row["locked"] = False
+    lists.write_text(json.dumps(data, indent=2, ensure_ascii=False))
+print("PIN cleared, locked lists opened")
+PY
+```
+
+Open Linkgo again: every list is back, nothing is locked, and the next padlock asks you to choose a
+new PIN. Quitting first matters — the app reads `settings.json` as it goes and keeps the locked
+addresses in memory, so a reset while it runs is only half a reset.
+
+The reset needs your own account and a Terminal, which is the same thing that makes this a household
+curtain rather than encryption: whoever can run that command can open the lists anyway. What it gives
+you is a way back from a forgotten PIN without losing a single saved list.
+
 ## Lyrics
 
 While a track plays, the lines button in the player looks the song up on [LRCLIB](https://lrclib.net), a
