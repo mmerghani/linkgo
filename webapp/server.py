@@ -68,6 +68,14 @@ SPOTIFY_RE = re.compile(r"open\.spotify\.com/(?:intl-[a-z-]+/)?(track|album|play
 TIKTOK_PHOTO_RE = re.compile(
     r"^https?://(?:www\.|m\.)?tiktok\.com/(?:@[\w.\-]+/)?photo/(?P<id>\d+)", re.I
 )
+# The share sheet hands out a short link rather than the post's own address:
+# tiktok.com/t/<code>, vm.tiktok.com/<code> or vt.tiktok.com/<code>. The code says
+# nothing about what it opens, so it has to be followed to find out.
+TIKTOK_SHORT_RE = re.compile(
+    r"^https?://(?:(?:www\.)?tiktok\.com/t/|(?:vm|vt)\.tiktok\.com/)[A-Za-z0-9_\-]+", re.I
+)
+# Asking as a link-preview bot is what makes TikTok answer with a bare redirect.
+TIKTOK_SHORT_UA = "facebookexternalhit/1.1"
 PCT_RE = re.compile(r"(\d{1,3}(?:\.\d+)?)%")
 RANGE_RE = re.compile(r"bytes=(\d*)-(\d*)")
 BAD_NAME_RE = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
@@ -75,7 +83,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "95"
+UI_VERSION = "96"
 
 
 # --------------------------------------------------------------------------- #
@@ -621,12 +629,35 @@ def detect_kind(url: str) -> str:
     return "ytdlp"
 
 
+def _tiktok_photo_embed(url: str) -> Optional[str]:
+    """The embed address for a TikTok photo post, else None."""
+    photo = TIKTOK_PHOTO_RE.match(url or "")
+    return f"https://www.tiktok.com/embed/{photo.group('id')}" if photo else None
+
+
+def _follow_short_link(url: str, timeout: float = 10.0) -> str:
+    """Where a TikTok share link points, or "" when it cannot be followed."""
+    request = urllib.request.Request(
+        url, method="HEAD", headers={"User-Agent": TIKTOK_SHORT_UA}
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return response.geturl() or ""
+    except (OSError, ValueError, http.client.HTTPException):
+        return ""
+
+
 def download_url(url: str) -> str:
-    """The address to hand the downloader. A TikTok photo post is asked for by id
-    at its embed address, which yt-dlp reads; the pasted link is left untouched."""
-    photo = TIKTOK_PHOTO_RE.match(url)
+    """The address to hand the downloader. A TikTok photo post — and a share link
+    that points at one — is asked for by id at its embed address, which yt-dlp
+    reads; the pasted link is left untouched otherwise."""
+    photo = _tiktok_photo_embed(url)
     if photo:
-        return f"https://www.tiktok.com/embed/{photo.group('id')}"
+        return photo
+    if TIKTOK_SHORT_RE.match(url or ""):
+        photo = _tiktok_photo_embed(_follow_short_link(url))
+        if photo:
+            return photo
     return url
 
 
