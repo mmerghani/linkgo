@@ -2476,6 +2476,31 @@ body.channels-mode .readout-actions .ghost:not(#quit) { display: none; }
 .ch-star.is-on { color: var(--green); opacity: 1; }
 .ch-star.is-on:hover { color: var(--green-hover); }
 
+/* the padlock on a kept channel sits beside the star, quiet until you are on it */
+.ch-fav-lock {
+  position: absolute;
+  top: 8px;
+  right: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.ch-card:hover .ch-fav-lock,
+.ch-fav-lock:focus-visible { opacity: 1; color: var(--muted-strong); background: rgba(255, 255, 255, 0.06); }
+.ch-fav-lock:hover { color: var(--text); }
+
+.ch-card .ch-row { padding-right: 70px; }
+
 .ch-fav-row {
   display: flex;
   align-items: center;

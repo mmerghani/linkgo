@@ -132,6 +132,7 @@ const pinForgot = $("ch-pin-forgot");
 const pinGo = $("ch-pin-go");
 const pinCancel = $("ch-pin-cancel");
 const channelsPin = $("channels-pin");
+const channelsFavsUnlock = $("channels-favs-unlock");
 const channelsFavList = $("channels-fav-list");
 const channelsFavsEdit = $("channels-favs-edit");
 const channelsFavsNote = $("channels-favs-note");
@@ -3277,9 +3278,19 @@ function lockedCount() {
   return state.channelLists.filter((row) => row.locked).length;
 }
 
+/* Everything a PIN opens: the lists and the channels locked on their own. */
+function unlockNote() {
+  const lists = lockedCount();
+  const channels = state.favorites.filter((row) => row.locked).length;
+  const parts = [];
+  if (lists) parts.push(`${lists} locked list${lists === 1 ? "" : "s"}`);
+  if (channels) parts.push(`${channels} locked channel${channels === 1 ? "" : "s"}`);
+  return `Enter your PIN to bring ${parts.join(" and ") || "everything locked"} back.`;
+}
+
 function openPinDialog(action, row) {
   pinPending = { action, row };
-  const locking = action === "lock";
+  const locking = action === "lock" || action === "lockfav";
   const changing = action === "change";
   pinNew.hidden = !changing;
   pinNew.value = "";
@@ -3292,13 +3303,13 @@ function openPinDialog(action, row) {
       "Enter the PIN you have now, then the new one. The old digits stop working the moment this is saved.";
   } else if (locking) {
     pinTitle.textContent = `Lock ${row.name}`;
+    const hidden = action === "lockfav" ? "the channel leaves My channels" : "the list leaves the rail";
     pinNote.textContent = state.pinSet
-      ? "Enter your PIN. The list leaves the rail, the search and the player until you unlock it."
+      ? `Enter your PIN. Once it is locked ${hidden}, the search and the player until you unlock it.`
       : "Choose a 4-digit PIN. You will need it to unlock, so keep it somewhere you can find it.";
   } else {
-    pinTitle.textContent = "Unlock your lists";
-    const count = lockedCount();
-    pinNote.textContent = `Enter your PIN to bring ${count} locked list${count === 1 ? "" : "s"} back.`;
+    pinTitle.textContent = "Unlock";
+    pinNote.textContent = unlockNote();
   }
   pinGo.textContent = changing
     ? "Save new PIN"
@@ -3361,13 +3372,17 @@ async function submitPin() {
   }
   pinGo.disabled = true;
   try {
-    const locking = entry.action === "lock";
+    const lockingList = entry.action === "lock";
+    const lockingChannel = entry.action === "lockfav";
+    const locking = lockingList || lockingChannel;
     const response = await fetch(
       changing
         ? "/api/channels/lists/pin"
-        : locking
+        : lockingList
           ? `/api/channels/lists/${entry.row.id}/lock`
-          : "/api/channels/lists/unlock",
+          : lockingChannel
+            ? `/api/channels/favorites/${entry.row.id}/lock`
+            : "/api/channels/lists/unlock",
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -3386,11 +3401,14 @@ async function submitPin() {
     }
     await fetchChannelLists();
     await fetchFavorites();
-    if (locking) {
+    if (lockingChannel) {
+      flash(`“${entry.row.name}” is locked.`, false);
+      if (state.playing && state.playing.path === entry.row.url) stopStream();
+    } else if (lockingList) {
       flash(`“${entry.row.name}” is locked.`, false);
       forgetLockedList(entry.row.url);
     } else {
-      flash("Your lists are unlocked.", false);
+      flash("Everything locked is open again.", false);
       paintChannelScope();
     }
   } catch (err) {
@@ -3441,7 +3459,7 @@ function renderFavorites() {
   // A channel kept from a locked list leaves My channels with it, and comes back
   // when the list is unlocked: a card that can only be refused is not a card.
   const visible = state.favorites.filter((row) => !row.locked);
-  const lockedCount = state.favorites.length - visible.length;
+  const lockedKept = state.favorites.length - visible.length;
   const count = visible.length;
   // The row stays while anything is kept, even if a lock is hiding all of it:
   // the note then says how many are locked rather than the row vanishing.
@@ -3462,10 +3480,12 @@ function renderFavorites() {
   );
   channelsFavsEdit.textContent = state.favEditing ? "Done" : "Edit";
   channelsFavsEdit.setAttribute("aria-pressed", String(state.favEditing));
+  channelsFavsUnlock.hidden = lockedKept === 0;
+  channelsFavsUnlock.textContent = `Unlock ${lockedKept}`;
   channelsFavsNote.textContent = state.favEditing
     ? "Your name, your order — the stream and the list stay as they are."
     : `${shown.length === count ? count : `${shown.length} of ${count}`} kept${
-        lockedCount ? ` · ${lockedCount} locked` : ""
+        lockedKept ? ` · ${lockedKept} locked` : ""
       } · they stay when you load a list again`;
   if (state.favEditing) {
     channelsFavList.className = "ch-fav-list is-editing";
@@ -3507,6 +3527,7 @@ function renderFavorites() {
           </span>
         </button>
         ${starButton(row.url, true, row.name)}
+        <button class="ch-fav-lock" type="button" data-lock-fav="${row.id}" title="Lock this channel" aria-label="Lock ${escapeHtml(row.name)} behind your PIN">${LOCK_ICON}</button>
       </li>`
     )
     .join("");
@@ -3671,12 +3692,20 @@ channelsFavsEdit.addEventListener("click", () => {
   renderFavorites();
 });
 
+channelsFavsUnlock.addEventListener("click", () => openPinDialog("unlock", null));
+
 channelsFavList.addEventListener("click", (event) => {
   const star = event.target.closest(".ch-star");
   if (star) {
     const url = decodeURIComponent(star.dataset.star);
     const row = state.favorites.find((item) => item.url === url);
     if (row) removeFavorite(row.id);
+    return;
+  }
+  const padlock = event.target.closest(".ch-fav-lock");
+  if (padlock) {
+    const row = state.favorites.find((item) => item.id === padlock.dataset.lockFav);
+    if (row) openPinDialog("lockfav", row);
     return;
   }
   const move = event.target.closest(".ch-fav-move");

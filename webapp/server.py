@@ -69,7 +69,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "87"
+UI_VERSION = "88"
 
 
 # --------------------------------------------------------------------------- #
@@ -1650,6 +1650,9 @@ PARENTAL_READY = threading.Event()
 # The addresses each locked list names, so one of its streams is refused even
 # when it was admitted before the lock, or reached through a favourite.
 LOCKED_STREAMS: Dict[str, set] = {}
+# A channel of your own, kept in My channels and locked on its own: the same
+# PIN, without locking the list it came from.
+LOCKED_FAVORITES: set = set()
 
 
 def _settings_dict() -> dict:
@@ -1752,6 +1755,10 @@ def _load_locked_streams() -> None:
             rows = [row for row in load_channel_lists() if row["locked"]]
         for row in rows:
             _remember_locked_list(row)
+        with CHANNELS_LOCK:
+            kept = [_stream_key(row["url"]) for row in load_favorites() if row["locked"]]
+        with PARENTAL_LOCK:
+            LOCKED_FAVORITES.update(kept)
     finally:
         PARENTAL_READY.set()
 
@@ -1760,6 +1767,8 @@ def _stream_is_locked(link: str) -> bool:
     key = _stream_key(link)
     PARENTAL_READY.wait(PARENTAL_READ_TIMEOUT + 2)
     with PARENTAL_LOCK:
+        if key in LOCKED_FAVORITES:
+            return True
         return any(key in urls for urls in LOCKED_STREAMS.values())
 
 
@@ -1892,6 +1901,42 @@ def change_pin(payload: PinChange) -> dict:
     return {"ok": True, "pinSet": True}
 
 
+class FavoriteLock(BaseModel):
+    pin: str = ""
+
+
+@app.post("/api/channels/favorites/{fav_id}/lock")
+def lock_channel_favorite(fav_id: str, payload: FavoriteLock) -> dict:
+    """Lock one channel you keep, with the same PIN as the lists.
+
+    The list it came from stays open: this is the channel's own lock, so the
+    card leaves My channels, the search cannot return it and the stream is
+    refused until the PIN opens everything again.
+    """
+    with CHANNELS_LOCK:
+        row = next((item for item in load_favorites() if item["id"] == fav_id), None)
+    if row is None:
+        raise HTTPException(status_code=404, detail="That channel is not in My channels.")
+    given = _clean_pin(payload.pin)
+    if pin_is_set():
+        if not pin_matches(given):
+            raise HTTPException(status_code=403, detail="That PIN is not right.")
+    else:
+        set_pin(given)
+    with CHANNELS_LOCK:
+        rows = load_favorites()
+        row = next((item for item in rows if item["id"] == fav_id), None)
+        if row is None:
+            raise HTTPException(status_code=404, detail="That channel is not in My channels.")
+        row["locked"] = True
+        save_favorites(rows)
+    key = _stream_key(row["url"])
+    with PARENTAL_LOCK:
+        LOCKED_FAVORITES.add(key)
+    _forget_streams({key})
+    return {"ok": True, "favorite": row, "pinSet": True}
+
+
 @app.get("/api/channels/locked")
 def channel_is_locked(u: str = "") -> dict:
     """Whether one address belongs to a locked list.
@@ -1915,9 +1960,14 @@ def unlock_channel_lists(payload: ListUnlock) -> dict:
         for row in rows:
             row["locked"] = False
         save_channel_lists(rows)
+        kept = load_favorites()
+        for row in kept:
+            row["locked"] = False
+        save_favorites(kept)
     with PARENTAL_LOCK:
         LOCKED_STREAMS.clear()
-    return {"lists": rows}
+        LOCKED_FAVORITES.clear()
+    return {"lists": rows, "favorites": kept}
 
 
 # One search across the lists you have kept.
@@ -2015,6 +2065,10 @@ def search_channels(q: str = "", limit: int = SEARCH_MAX) -> dict:
             for channel in entry["rows"]:
                 if not _channel_matches(channel, query):
                     continue
+                # A channel locked on its own is not a search result: the PIN
+                # hides it, so its name must not come back from the index.
+                if _stream_is_locked(channel["url"]):
+                    continue
                 found += 1
                 total += 1
                 if len(matches) < limit:
@@ -2083,6 +2137,7 @@ def load_favorites() -> List[dict]:
                 "group": str(row.get("group") or "").strip()[:80],
                 "logo": str(row.get("logo") or "").strip()[:400],
                 "h": str(row.get("h") or "").strip()[:2000],
+                "locked": bool(row.get("locked")),
             }
         )
     return clean[:FAVORITES_MAX]
@@ -2109,8 +2164,14 @@ def channel_favorites() -> dict:
     """
     with CHANNELS_LOCK:
         rows = load_favorites()
+    # The file is the truth for a channel locked on its own: the set is rebuilt
+    # from it here, so a favourite removed while locked stops being refused.
+    kept = {_stream_key(row["url"]) for row in rows if row["locked"]}
+    with PARENTAL_LOCK:
+        LOCKED_FAVORITES.clear()
+        LOCKED_FAVORITES.update(kept)
     for row in rows:
-        row["locked"] = _stream_is_locked(row["url"])
+        row["locked"] = row["locked"] or _stream_is_locked(row["url"])
         if not row["locked"]:
             _allow_stream(row["url"])
     return {"favorites": rows}

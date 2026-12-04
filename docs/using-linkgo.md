@@ -236,6 +236,19 @@ A channel kept in **My channels** from a locked list is left out of that row whi
 that came from a locked list is refused before anything starts, which matters because a stream that
 answers this browser directly never passes through Linkgo's relay at all: the page asks first.
 
+### Locking one channel
+
+A single channel can be locked on its own, without locking the list it came from. Hover its card in
+**My channels** and press the padlock beside the star; the first lock chooses the PIN if you have not
+set one, the same PIN locks and unlocks it after that. While the channel is locked its card leaves the
+row, the note counts it (`25 kept · 1 locked`) and an **Unlock 1** button waits beside **Edit**. The
+list stays in the rail and its other channels play as usual. The locked channel is left out of **All
+lists** results and refused wherever else it turns up — including a row still in the loaded list's
+grid — because the refusal is about the address, not the screen you found it on.
+
+One PIN opens everything — the lists and the channels — so there is one door: **Unlock** brings back
+whichever of the two is locked.
+
 Locking the list you are watching empties the grid and the tab says the list is locked, because the
 page may no longer read it.
 
@@ -271,12 +284,18 @@ if lists.exists():
     for row in data.get("lists", []):
         row["locked"] = False
     lists.write_text(json.dumps(data, indent=2, ensure_ascii=False))
-print("PIN cleared, locked lists opened")
+kept = base / "favorites.json"
+if kept.exists():
+    data = json.loads(kept.read_text())
+    for row in data.get("favorites", []):
+        row.pop("locked", None)
+    kept.write_text(json.dumps(data, indent=2, ensure_ascii=False))
+print("PIN cleared, locked lists and channels opened")
 PY
 ```
 
-Open Linkgo again: every list is back, nothing is locked, and the next padlock asks you to choose a
-new PIN. Quitting first matters — the app reads `settings.json` as it goes and keeps the locked
+Open Linkgo again: every list and channel is back, nothing is locked, and the next padlock asks you
+to choose a new PIN. Quitting first matters — the app reads `settings.json` as it goes and keeps the locked
 addresses in memory, so a reset while it runs is only half a reset.
 
 The reset needs your own account and a Terminal, which is the same thing that makes this a household
