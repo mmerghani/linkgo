@@ -3119,15 +3119,16 @@ for the PIN and brings every locked list back at once; there is one PIN, so ther
 that came from a locked list is refused before anything starts, which matters because a stream that
 answers this browser directly never passes through Linkgo's relay at all: the page asks first.</p>
 <h3 id="locking-one-channel">Locking one channel<a class="headerlink" href="#locking-one-channel" title="Permanent link">¤</a></h3>
-<p>A single channel can be locked on its own, without locking the list it came from. Hover its card in
-<strong>My channels</strong> and press the padlock beside the star; the first lock chooses the PIN if you have not
-set one, the same PIN locks and unlocks it after that. While the channel is locked its card leaves the
-row, the note counts it (<code>25 kept · 1 locked</code>) and an <strong>Unlock 1</strong> button waits beside <strong>Edit</strong>. The
-list stays in the rail and its other channels play as usual. The locked channel is left out of <strong>All
-lists</strong> results and refused wherever else it turns up — including a row still in the loaded list's
-grid — because the refusal is about the address, not the screen you found it on.</p>
-<p>One PIN opens everything — the lists and the channels — so there is one door: <strong>Unlock</strong> brings back
-whichever of the two is locked.</p>
+<p>A single channel can be locked on its own, without locking the list it came from, and it does not
+matter which list showed it to you: hover any card — in the loaded list's grid, in an <strong>All lists</strong>
+result, or in <strong>My channels</strong> — and press the padlock beside the star. The first lock chooses the PIN
+if none is set; after that the same four digits lock and unlock.</p>
+<p>The lock follows the address, not the screen you found it on. A locked channel leaves <strong>every</strong> list it
+appears in: its card is gone from the grid, <strong>All lists</strong> search cannot return it, a copy kept in <strong>My
+channels</strong> leaves that row too (the note counts it, <code>25 kept · 1 locked</code>), and its stream is refused.
+The lists themselves stay open and their other channels play as usual.</p>
+<p>The rail's <strong>N locked</strong> line counts lists and channels together, and appears as soon as either kind is
+locked. One PIN opens everything, so <strong>Unlock</strong> brings back whichever of the two is locked.</p>
 <p>Locking the list you are watching empties the grid and the tab says the list is locked, because the
 page may no longer read it.</p>
 <p>The PIN is kept in <code>settings.json</code> as a PBKDF2 hash, never as the digits. Two limits are worth being
@@ -3157,12 +3158,9 @@ PBKDF2 hash of them — but the reset is one command, and it is this one. Quit L
 <span class="s">    for row in data.get(&quot;lists&quot;, []):</span>
 <span class="s">        row[&quot;locked&quot;] = False</span>
 <span class="s">    lists.write_text(json.dumps(data, indent=2, ensure_ascii=False))</span>
-<span class="s">kept = base / &quot;favorites.json&quot;</span>
-<span class="s">if kept.exists():</span>
-<span class="s">    data = json.loads(kept.read_text())</span>
-<span class="s">    for row in data.get(&quot;favorites&quot;, []):</span>
-<span class="s">        row.pop(&quot;locked&quot;, None)</span>
-<span class="s">    kept.write_text(json.dumps(data, indent=2, ensure_ascii=False))</span>
+<span class="s">locked = base / &quot;locked_channels.json&quot;</span>
+<span class="s">if locked.exists():</span>
+<span class="s">    locked.write_text(json.dumps({&quot;channels&quot;: []}, indent=2))</span>
 <span class="s">print(&quot;PIN cleared, locked lists and channels opened&quot;)</span>
 <span class="s">PY</span>
 </code></pre></div>
