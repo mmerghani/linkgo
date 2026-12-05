@@ -3063,7 +3063,7 @@ function paintChannelGroups() {
       const on = row.fav ? state.channelFavOnly : !state.channelFavOnly && row.value === state.channelGroup;
       return `
       <li>
-        <button class="ch-group-row${on ? " is-on" : ""}" type="button" data-fav="${row.fav ? "1" : ""}" data-group="${encodeURIComponent(row.value)}">
+        <button class="ch-group-row${on ? " is-on" : ""}" type="button" aria-current="${on ? "true" : "false"}" data-fav="${row.fav ? "1" : ""}" data-group="${encodeURIComponent(row.value)}">
           <span>${escapeHtml(row.label)}</span><span class="ch-count">${row.count.toLocaleString()}</span>
         </button>
       </li>`;
@@ -3315,7 +3315,7 @@ function paintChannelLists() {
       .map(
         (row) => `
       <li class="ch-saved-chip${row.url === state.channelUrl ? " is-on" : ""}">
-        <button class="ch-saved-open" type="button" data-url="${encodeURIComponent(row.url)}" aria-label="Load ${escapeHtml(row.name)}">
+        <button class="ch-saved-open" type="button" data-url="${encodeURIComponent(row.url)}" aria-current="${row.url === state.channelUrl ? "true" : "false"}" aria-label="Load ${escapeHtml(row.name)}">
           <span>${escapeHtml(row.name)}</span>
           <span class="ch-saved-count">${row.count || 0}</span>
         </button>
