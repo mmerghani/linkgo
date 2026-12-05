@@ -40,8 +40,10 @@ both, numbered `01`, `02`, … in the order they were posted; the slideshow's ow
 Everything lands in that one folder, and the **Images** tab lists it newest first: click a thumbnail
 to see the picture full size, use the arrows or <kbd>←</kbd>/<kbd>→</kbd> to step through the rest,
 and <kbd>Esc</kbd> closes it. **Move to Trash** in the viewer asks once and then moves the picture to
-the macOS Trash, where it can still be put back; the grid updates straight away. A finished image job
-also gets a **Show** button beside **Dismiss** that opens the folder in Finder.
+the macOS Trash, where it can still be put back; the grid updates straight away. The **Images** tab
+label carries the number of saved pictures and refreshes when a download finishes, so a new batch is
+visible from any tab. A finished image job also gets a **Show** button beside **Dismiss** that opens
+the folder in Finder.
 
 Instagram answers a signed-out request with `401` for every post, so Linkgo asks the browser you are
 already signed in to Instagram with (Chrome, Brave, Edge, Firefox, then Safari) for its cookies and

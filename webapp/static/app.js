@@ -6,6 +6,7 @@ const state = {
   items: [],
   jobs: [],
   images: [],
+  imageTotal: 0,
   playing: null,
   filter: "",
   sort: "added", // added | title | title-desc | artist | longest | shortest
@@ -333,7 +334,9 @@ async function pollJobs() {
     renderQueue();
     if (finishedNow) {
       await loadLibrary();
-      if (!imagesSurface.hidden) loadImages();
+      // Any finished job may have brought pictures, so the tab's count is
+      // refreshed whether or not the Images tab is the one on screen.
+      await loadImages();
     }
   } catch (err) {
     /* the server is briefly unreachable while restarting — just retry */
@@ -4531,6 +4534,7 @@ async function loadImages() {
     if (!response.ok) return;
     const data = await response.json();
     state.images = Array.isArray(data.images) ? data.images : [];
+    state.imageTotal = Number.isFinite(data.total) ? data.total : state.images.length;
     paintImages();
   } catch (err) {
     /* the server is briefly unreachable while restarting — just retry */
@@ -4557,6 +4561,7 @@ function paintImages() {
     imagesGrid.appendChild(card);
   });
   imagesEmpty.hidden = state.images.length > 0;
+  $("images-count").textContent = state.imageTotal ? String(state.imageTotal) : "";
 }
 
 function openImage(index) {
@@ -4677,6 +4682,7 @@ async function boot() {
     /* library poll will surface problems */
   }
   await loadLibrary();
+  await loadImages();
   await pollJobs();
   pollTimer = setInterval(pollJobs, 900);
 }
