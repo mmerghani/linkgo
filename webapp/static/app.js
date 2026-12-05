@@ -2132,6 +2132,11 @@ const pasteSection = $("paste-surface");
 const pasteTagline = $("paste-tagline");
 const surfaceTabs = Array.from(document.querySelectorAll("[data-surface]"));
 
+// Where the page stood when the Channels tab was opened. That tab locks the page
+// to the window, and the browser lets go of the scroll position while it is up,
+// so it is kept here and put back on the way out.
+let channelsReturnScroll = 0;
+
 function showSurface(name) {
   const target = name === "record" ? "record" : name === "channels" ? "channels" : "paste";
   if (target !== "record" && activeRecorder && activeRecorder.state === "recording") {
@@ -2146,6 +2151,8 @@ function showSurface(name) {
   // and the masthead buttons that act on it leave the page while it is open,
   // and come back exactly as they were on the other two tabs. Nothing here
   // touches the library's state — it simply is not drawn.
+  const wasChannels = document.body.classList.contains("channels-mode");
+  if (!wasChannels && target === "channels") channelsReturnScroll = window.scrollY;
   document.body.classList.toggle("channels-mode", target === "channels");
   surfaceTabs.forEach((tab) => {
     const on = tab.dataset.surface === target;
@@ -2160,6 +2167,11 @@ function showSurface(name) {
     channelsUrl.focus({ preventScroll: true });
   } else {
     $("links").focus({ preventScroll: true });
+  }
+  if (wasChannels && target !== "channels" && channelsReturnScroll) {
+    const restore = channelsReturnScroll;
+    channelsReturnScroll = 0;
+    requestAnimationFrame(() => window.scrollTo(0, restore));
   }
 }
 

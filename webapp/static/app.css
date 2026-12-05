@@ -2319,6 +2319,11 @@ body.channels-mode .readout-actions .ghost:not(#quit) { display: none; }
     display: flex;
     flex-direction: column;
     padding-bottom: 10px;
+    /* As a column's flex item with `margin: 0 auto`, this box stops stretching
+       and takes its width from whatever content is in it — the Channels tab
+       came out narrower than the others, and changed width again as a list
+       loaded. Its width is the page's, as on every other tab. */
+    width: 100%;
   }
 
   body.channels-mode #channels-surface {
