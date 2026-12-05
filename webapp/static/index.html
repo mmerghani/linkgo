@@ -234,6 +234,7 @@
     </div>
     <ul class="img-grid" id="images-grid" aria-label="Saved pictures"></ul>
     <p class="img-empty" id="images-empty" hidden>No pictures yet. On the Paste tab, choose <b>Images</b> and paste a post's link.</p>
+    <p class="img-status" id="images-status" role="status" aria-live="polite"></p>
   </section>
 
   <section class="library" aria-labelledby="library-heading">
@@ -413,6 +414,7 @@
   <div class="img-viewer-bar">
     <p class="img-viewer-name" id="image-viewer-name"></p>
     <div class="img-viewer-actions">
+      <button class="ghost img-viewer-delete" id="image-viewer-delete" type="button">Move to Trash</button>
       <button class="ghost" id="image-viewer-reveal" type="button">Show in Finder</button>
       <button class="img-viewer-close" id="image-viewer-close" type="button" aria-label="Close the picture">×</button>
     </div>

@@ -86,7 +86,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "106"
+UI_VERSION = "107"
 
 
 # --------------------------------------------------------------------------- #
@@ -3977,6 +3977,27 @@ def image(path: str = "") -> FileResponse:
     if target.suffix.lower() not in IMAGE_EXT:
         raise HTTPException(status_code=400, detail="That file is not a picture.")
     return FileResponse(target, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/images/trash")
+def trash_image(payload: RevealRequest) -> dict:
+    """Move one saved picture to the macOS Trash, where it can be recovered."""
+    target = image_path(payload.path)
+    binning = Path.home() / ".Trash"
+    binning.mkdir(parents=True, exist_ok=True)
+    destination = binning / target.name
+    counter = 2
+    while destination.exists():
+        destination = binning / f"{target.stem} {counter}{target.suffix}"
+        counter += 1
+    try:
+        shutil.move(str(target), str(destination))
+    except OSError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Could not move {target.name} to the Trash: {exc}",
+        )
+    return {"ok": True, "moved": target.name}
 
 
 @app.post("/api/images/reveal")

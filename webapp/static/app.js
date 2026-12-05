@@ -4508,6 +4508,18 @@ const imagesGrid = $("images-grid");
 const imagesEmpty = $("images-empty");
 const imageViewer = $("image-viewer");
 let imageIndex = -1;
+let imageStatusTimer = null;
+
+function imageStatus(message, isError = true) {
+  const line = $("images-status");
+  line.textContent = message;
+  line.classList.toggle("is-error", isError);
+  clearTimeout(imageStatusTimer);
+  imageStatusTimer = setTimeout(() => {
+    line.textContent = "";
+    line.classList.remove("is-error");
+  }, 6000);
+}
 
 function imageUrl(rel) {
   return `/api/image?path=${encodeURIComponent(rel)}`;
@@ -4594,12 +4606,38 @@ $("image-viewer-reveal").addEventListener("click", async () => {
       body: JSON.stringify({ path: item.path }),
     });
   } catch (err) {
-    flash("Could not open the images folder.");
+    imageStatus("Could not open the images folder.");
   }
 });
+$("image-viewer-delete").addEventListener("click", async () => {
+  const item = state.images[imageIndex];
+  if (!item) return;
+  if (!window.confirm(`Move “${item.name}” to the Trash?`)) return;
+  const button = $("image-viewer-delete");
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/images/trash", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: item.path }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(data.detail || "Could not move that picture to the Trash.");
+    }
+    closeImage();
+    await loadImages();
+    imageStatus(`Moved “${data.moved || item.name}” to the Trash.`, false);
+  } catch (err) {
+    imageStatus(err.message || "Could not move that picture to the Trash.");
+  } finally {
+    button.disabled = false;
+  }
+});
+
 $("images-reveal").addEventListener("click", () => {
   fetch("/api/images/reveal", { method: "POST" }).catch(() =>
-    flash("Could not open the images folder.")
+    imageStatus("Could not open the images folder.")
   );
 });
 document.addEventListener("keydown", (event) => {
