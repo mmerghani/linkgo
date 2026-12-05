@@ -2179,6 +2179,9 @@ function showSurface(name) {
   const wasChannels = document.body.classList.contains("channels-mode");
   if (!wasChannels && target === "channels") channelsReturnScroll = window.scrollY;
   document.body.classList.toggle("channels-mode", target === "channels");
+  // The Images tab is about pictures only: the library and its panels leave the
+  // page while it is open, exactly as they do on the Channels tab.
+  document.body.classList.toggle("images-mode", target === "images");
   surfaceTabs.forEach((tab) => {
     const on = tab.dataset.surface === target;
     tab.classList.toggle("is-on", on);

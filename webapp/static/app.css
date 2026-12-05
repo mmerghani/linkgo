@@ -2252,6 +2252,12 @@ input[type="range"] {
 
 body.viewer-open { overflow: hidden; }
 
+/* Pictures only: the library, the panels that belong to it and the masthead
+   buttons that act on it are not drawn while the Images tab is open. */
+body.images-mode .library,
+body.images-mode .imports,
+body.images-mode .readout-actions .ghost:not(#quit) { display: none; }
+
 /* ---------------------------------------------------------------- channels */
 
 /* The Channels tab is its own room: while it is open the library, the panels
