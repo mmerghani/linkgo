@@ -2293,8 +2293,20 @@ body.channels-mode .readout-actions .ghost:not(#quit) { display: none; }
 .ch-groups-more:hover { color: var(--text); }
 
 /* the list itself */
+/* The list's own pane: the heading, the search and the list's name stay where
+   they are and the channels under them scroll, so the search box does not have
+   to be chased down the page to narrow 700 channels. */
 .ch-main {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+  min-height: 0;
+}
+
+.ch-head { flex: none; }
+
+.ch-scroll {
+  flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -2470,7 +2482,8 @@ body.channels-mode .readout-actions .ghost:not(#quit) { display: none; }
 @media (max-width: 900px) {
   .ch-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .ch-rail { overflow: visible; padding: 0 0 0; }
-  .ch-main { overflow: visible; padding-bottom: 0; }
+  .ch-main { display: block; }
+  .ch-scroll { overflow: visible; padding-bottom: 0; }
   .ch-tools input[type="search"] { width: 100%; }
 }
 
