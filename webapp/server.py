@@ -86,7 +86,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "104"
+UI_VERSION = "105"
 
 
 # --------------------------------------------------------------------------- #
@@ -3955,8 +3955,20 @@ def images() -> dict:
             }
         )
     # Newest post first; within one second the numbered names keep a carousel in order.
-    rows.sort(key=lambda row: (-row["added"], row["name"]))
-    return {"root": str(IMAGES_ROOT), "images": rows[:500], "total": len(rows)}
+    # Newest post first. gallery-dl writes one post's files back to back, so a
+    # small gap in their times marks the next post; within a post the numbered
+    # names keep the carousel in the order it was posted.
+    rows.sort(key=lambda row: row["added"], reverse=True)
+    ordered: List[dict] = []
+    batch: List[dict] = []
+    for row in rows:
+        if batch and batch[-1]["added"] - row["added"] > 60:
+            ordered.extend(sorted(batch, key=lambda item: item["name"]))
+            batch = []
+        batch.append(row)
+    if batch:
+        ordered.extend(sorted(batch, key=lambda item: item["name"]))
+    return {"root": str(IMAGES_ROOT), "images": ordered[:500], "total": len(ordered)}
 
 
 @app.get("/api/image")
