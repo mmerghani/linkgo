@@ -532,10 +532,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#audio-or-video" class="md-nav__link">
+  <a href="#audio-video-or-images" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Audio or Video
+        Audio, Video or Images
       
     </span>
   </a>
@@ -2947,9 +2947,9 @@
 <ul>
 <li>Spotify links go to spotDL, which also writes tags, cover art and lyrics.</li>
 <li>Everything else — YouTube, SoundCloud, TikTok, Instagram, … — goes to yt-dlp.</li>
-<li>A TikTok photo post (a slideshow, <code>tiktok.com/@someone/photo/…</code>) is downloaded as its sound: the
-  post's music track as a tagged <code>.mp3</code>. The pictures themselves are not part of the download —
-  <strong>Record a Tab</strong> captures the slideshow if you want it as video.</li>
+<li>A TikTok photo post (a slideshow, <code>tiktok.com/@someone/photo/…</code>) in <strong>Audio</strong> or <strong>Video</strong> mode
+  is downloaded as its sound: the post's music track as a tagged <code>.mp3</code>. Choose <strong>Images</strong> to save
+  the pictures themselves.</li>
 <li>A short share link — <code>tiktok.com/t/…</code>, <code>vm.tiktok.com/…</code>, <code>vt.tiktok.com/…</code> — is followed to the
   post it opens first, so one that points at a photo post downloads the same way. An expired code
   goes nowhere, and the link is then passed on as it was.</li>
@@ -2959,8 +2959,8 @@
 <li>Each link becomes a row in the queue with a progress line. A running download can be cancelled,
   and a finished or failed row can be cleared with <strong>Forget</strong>.</li>
 </ul>
-<h2 id="audio-or-video">Audio or Video<a class="headerlink" href="#audio-or-video" title="Permanent link">¤</a></h2>
-<p>The two pills under the field choose what a batch produces:</p>
+<h2 id="audio-video-or-images">Audio, Video or Images<a class="headerlink" href="#audio-video-or-images" title="Permanent link">¤</a></h2>
+<p>The pills under the field choose what a batch produces:</p>
 <table>
 <thead>
 <tr>
@@ -2977,9 +2977,23 @@
 <td><strong>Video</strong></td>
 <td>An <code>.mp4</code> with its sound, played in Linkgo's video surface</td>
 </tr>
+<tr>
+<td><strong>Images</strong></td>
+<td>Every picture in the post, in order, under <code>~/Pictures/Linkgo</code></td>
+</tr>
 </tbody>
 </table>
 <p>The choice applies to every link in that batch; switch modes and paste again for a mixed set.</p>
+<p><strong>Images</strong> is for the platforms whose posts are photos rather than a file: Instagram carousels,
+TikTok slideshows, and anything else with a picture post. A post that mixes pictures and clips saves
+both, numbered <code>01</code>, <code>02</code>, … in the order they were posted; the slideshow's own music is not copied.
+Files are grouped per site and account (<code>~/Pictures/Linkgo/instagram/&lt;name&gt;/</code>). A finished image job
+gets a <strong>Show</strong> button beside <strong>Dismiss</strong> that opens the folder.</p>
+<p>Instagram answers a signed-out request with <code>401</code> for every post, so Linkgo asks the browser you are
+already signed in to Instagram with (Chrome, Brave, Edge, Firefox, then Safari) for its cookies and
+tries again — it never asks for a password, and macOS may ask once whether Linkgo may read that
+browser. TikTok slideshows need no session. If every attempt fails, the row says so and points at
+signing in to that site in a browser first.</p>
 <h2 id="the-library">The library<a class="headerlink" href="#the-library" title="Permanent link">¤</a></h2>
 <p>The library is simply what is in <code>~/Music</code>, newest first. Anything you add there by hand shows up
 too, and anything Linkgo downloads appears without a refresh.</p>
