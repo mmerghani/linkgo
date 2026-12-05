@@ -2256,7 +2256,10 @@ body.channels-mode .readout-actions .ghost:not(#quit) { display: none; }
 .ch-save button:hover { color: var(--text); background: var(--card-hover); }
 .ch-save button:disabled { opacity: 0.45; cursor: default; }
 
-/* groups: the same rows, each with how many channels it holds */
+/* groups: the same rows, each with how many channels it holds. The rail is the
+   only scroller in this column, so these rows run on in it instead of getting a
+   bar of their own; a list longer than a dozen is cut in the script and the rest
+   asked for from one row, so it cannot bury the saved lists above it. */
 .ch-groups {
   list-style: none;
   margin: 0;
@@ -2264,8 +2267,6 @@ body.channels-mode .readout-actions .ghost:not(#quit) { display: none; }
   display: flex;
   flex-direction: column;
   gap: 2px;
-  max-height: 40vh;
-  overflow-y: auto;
 }
 
 .ch-groups[hidden] { display: none; }
@@ -2290,6 +2291,8 @@ body.channels-mode .readout-actions .ghost:not(#quit) { display: none; }
 .ch-group-row:hover { background: var(--card-hover); color: var(--text); }
 .ch-group-row.is-on { background: var(--card); color: var(--text); font-weight: 600; }
 .ch-group-row .ch-count { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ch-groups-more { color: var(--muted); }
+.ch-groups-more:hover { color: var(--text); }
 
 /* the list itself */
 .ch-main { min-width: 0; }

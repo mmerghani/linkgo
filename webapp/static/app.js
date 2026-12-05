@@ -22,6 +22,7 @@ const state = {
   channels: [],
   channelFilter: "",
   channelGroup: "",
+  channelGroupsExpanded: false, // the long tail of groups, asked for by name
   channelLoading: false,
   channelLists: [],
   lockedChannels: [],
@@ -3019,6 +3020,8 @@ function renderChannels() {
   }
 }
 
+const GROUPS_SHOWN = 12;
+
 function paintChannelGroups() {
   // "Movies;Series" is one channel in two groups, so count each part on its own.
   const counts = new Map();
@@ -3031,10 +3034,18 @@ function paintChannelGroups() {
     channelsGroups.innerHTML = "";
     return;
   }
+  // The rail is the one scroller here, so a list of groups long enough to fill it
+  // is cut to a readable dozen and offers the rest behind one row: expanding is
+  // a choice, and until then the groups cannot push the saved lists out of reach.
+  const listed = state.channelGroupsExpanded ? groups : groups.slice(0, GROUPS_SHOWN);
   const rows = [
     { value: "", label: "Favourites", count: state.favorites.length, fav: true },
     { value: "", label: "All channels", count: state.channels.length, fav: false },
-  ].concat(groups.map((group) => ({ value: group, label: group, count: counts.get(group), fav: false })));
+  ].concat(listed.map((group) => ({ value: group, label: group, count: counts.get(group), fav: false })));
+  const more =
+    groups.length > listed.length
+      ? `<li><button class="ch-group-row ch-groups-more" type="button" data-more="1">Show all ${groups.length} groups</button></li>`
+      : "";
   channelsGroups.innerHTML = rows
     .map((row) => {
       const on = row.fav ? state.channelFavOnly : !state.channelFavOnly && row.value === state.channelGroup;
@@ -3045,7 +3056,7 @@ function paintChannelGroups() {
         </button>
       </li>`;
     })
-    .join("");
+    .join("") + more;
 }
 
 async function loadChannels(url) {
@@ -3062,6 +3073,7 @@ async function loadChannels(url) {
     state.channels = Array.isArray(data.channels) ? data.channels : [];
     state.channelFilter = "";
     state.channelGroup = "";
+    state.channelGroupsExpanded = false;
     state.channelAllLists = false;
     state.channelFound = [];
     state.channelFoundTotal = 0;
@@ -4067,6 +4079,11 @@ headerRemove.addEventListener("click", () => {
 channelsGroups.addEventListener("click", (event) => {
   const row = event.target.closest(".ch-group-row");
   if (!row) return;
+  if (row.dataset.more) {
+    state.channelGroupsExpanded = true;
+    paintChannelGroups();
+    return;
+  }
   state.channelFavOnly = row.dataset.fav === "1";
   state.channelGroup = state.channelFavOnly ? "" : decodeURIComponent(row.dataset.group || "");
   // The rail filters the loaded list, so picking a row ends an all-lists search.
