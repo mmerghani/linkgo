@@ -2120,24 +2120,22 @@ body.channels-mode .readout-actions .ghost:not(#quit) { display: none; }
   display: grid;
   grid-template-columns: 236px minmax(0, 1fr);
   gap: 24px;
-  align-items: start;
+  align-items: stretch;
+  min-height: 0;
   margin-top: 4px;
 }
 
+/* Two panes, each the height of the tab and each scrolling itself: reading to
+   the end of the saved lists never means finishing the channel list first, and
+   the wheel decides by where it is rather than by how long the other side is. */
 .ch-rail {
   display: flex;
   flex-direction: column;
   gap: 22px;
-  position: sticky;
-  top: 84px;
-  /* The rail scrolls on its own, so saved lists that do not fit the window can
-     be read without scrolling the channels beside them away. Without the cap a
-     rail taller than the window is pinned at the top and its lower rows are
-     only reachable at the end of the channel list. */
-  max-height: calc(100vh - 104px);
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding-right: 4px;
+  padding: 0 4px 96px 0;
 }
 
 .ch-rail-block { display: flex; flex-direction: column; gap: 4px; }
@@ -2295,7 +2293,44 @@ body.channels-mode .readout-actions .ghost:not(#quit) { display: none; }
 .ch-groups-more:hover { color: var(--text); }
 
 /* the list itself */
-.ch-main { min-width: 0; }
+.ch-main {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 96px;
+}
+
+/* On a window wide enough for two columns, the Channels tab fills the window
+   instead of growing down the page: the two panes are the same height and the
+   page itself does not scroll, so the rail is never waiting at the bottom of
+   the channel list to be seen. Narrower windows keep the page as it was. */
+@media (min-width: 901px) {
+  body.channels-mode {
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  body.channels-mode #main {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 10px;
+  }
+
+  body.channels-mode #channels-surface {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  body.channels-mode .ch-layout { flex: 1 1 auto; }
+}
 
 .ch-head {
   display: flex;
@@ -2429,7 +2464,8 @@ body.channels-mode .readout-actions .ghost:not(#quit) { display: none; }
 
 @media (max-width: 900px) {
   .ch-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; }
-  .ch-rail { position: static; max-height: none; overflow: visible; padding-right: 0; }
+  .ch-rail { overflow: visible; padding: 0 0 0; }
+  .ch-main { overflow: visible; padding-bottom: 0; }
   .ch-tools input[type="search"] { width: 100%; }
 }
 
