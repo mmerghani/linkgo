@@ -2130,6 +2130,14 @@ body.channels-mode .readout-actions .ghost:not(#quit) { display: none; }
   gap: 22px;
   position: sticky;
   top: 84px;
+  /* The rail scrolls on its own, so saved lists that do not fit the window can
+     be read without scrolling the channels beside them away. Without the cap a
+     rail taller than the window is pinned at the top and its lower rows are
+     only reachable at the end of the channel list. */
+  max-height: calc(100vh - 104px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
 }
 
 .ch-rail-block { display: flex; flex-direction: column; gap: 4px; }
@@ -2418,7 +2426,7 @@ body.channels-mode .readout-actions .ghost:not(#quit) { display: none; }
 
 @media (max-width: 900px) {
   .ch-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; }
-  .ch-rail { position: static; }
+  .ch-rail { position: static; max-height: none; overflow: visible; padding-right: 0; }
   .ch-tools input[type="search"] { width: 100%; }
 }
 
