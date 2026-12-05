@@ -30,15 +30,17 @@ The pills under the field choose what a batch produces:
 | ---------- | ---------------------------------------------------------------------- |
 | **Audio**  | A tagged `.mp3` with cover art, ready for the library and any player   |
 | **Video**  | An `.mp4` with its sound, played in Linkgo's video surface             |
-| **Images** | Every picture in the post, in order, under `~/Pictures/Linkgo`         |
+| **Images** | Every picture in the post, in order, in `~/Pictures/Linkgo`            |
 
 The choice applies to every link in that batch; switch modes and paste again for a mixed set.
 
 **Images** is for the platforms whose posts are photos rather than a file: Instagram carousels,
 TikTok slideshows, and anything else with a picture post. A post that mixes pictures and clips saves
 both, numbered `01`, `02`, … in the order they were posted; the slideshow's own music is not copied.
-Files are grouped per site and account (`~/Pictures/Linkgo/instagram/<name>/`). A finished image job
-gets a **Show** button beside **Dismiss** that opens the folder.
+Everything lands in that one folder, and the **Images** tab lists it newest first: click a thumbnail
+to see the picture full size, use the arrows or <kbd>←</kbd>/<kbd>→</kbd> to step through the rest,
+and <kbd>Esc</kbd> closes it. A finished image job also gets a **Show** button beside **Dismiss**
+that opens the folder in Finder.
 
 Instagram answers a signed-out request with `401` for every post, so Linkgo asks the browser you are
 already signed in to Instagram with (Chrome, Brave, Edge, Firefox, then Safari) for its cookies and

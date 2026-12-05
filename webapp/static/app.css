@@ -2112,6 +2112,146 @@ input[type="range"] {
 
 
 
+/* ------------------------------------------------------------------ images */
+
+.img-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.img-grid {
+  list-style: none;
+  margin: 18px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: 10px;
+}
+
+.img-card {
+  background: var(--card);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  aspect-ratio: 1;
+}
+
+.img-open {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+
+.img-open img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: opacity 160ms ease;
+}
+
+.img-open:hover img { opacity: 0.82; }
+
+.img-empty { margin: 20px 0 0; color: var(--muted); font-size: 14px; }
+
+.img-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 72px 76px 52px;
+  background: rgba(8, 8, 8, 0.95);
+}
+
+.img-viewer[hidden] { display: none; }
+
+.img-viewer-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 4px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+}
+
+.img-viewer-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 18px;
+}
+
+.img-viewer-name {
+  margin: 0;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.img-viewer-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+
+.img-viewer-close {
+  font: inherit;
+  font-size: 20px;
+  line-height: 1;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid #6a6a6a;
+  cursor: pointer;
+}
+
+.img-viewer-close:hover { border-color: var(--text); }
+
+.img-step {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 64px;
+  font: inherit;
+  font-size: 30px;
+  line-height: 1;
+  color: var(--text);
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid #555;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+
+.img-step:hover { border-color: var(--text); }
+.img-step-prev { left: 14px; }
+.img-step-next { right: 14px; }
+
+.img-viewer-count {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+body.viewer-open { overflow: hidden; }
+
 /* ---------------------------------------------------------------- channels */
 
 /* The Channels tab is its own room: while it is open the library, the panels

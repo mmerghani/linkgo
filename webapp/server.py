@@ -86,7 +86,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "103"
+UI_VERSION = "104"
 
 
 # --------------------------------------------------------------------------- #
@@ -691,8 +691,8 @@ def build_command(job: Job) -> List[str]:
     return command + ["-f", "bv*+ba/b", "--merge-output-format", "mp4"]
 
 
-# Pictures live under ~/Pictures/Linkgo, grouped by site and account the way
-# gallery-dl does it; numbering the files keeps a carousel in the posted order.
+# Pictures live in one folder — ~/Pictures/Linkgo — rather than a tree of site
+# names; numbering the files keeps a carousel in the order it was posted.
 GALLERY_NAME = "{num:02}_{filename}.{extension}"
 # A TikTok slideshow also carries the post's sound; Images mode is after pictures.
 GALLERY_NO_AUDIO = "extension not in ('mp3', 'm4a', 'opus', 'wav', 'aac', 'flac')"
@@ -722,6 +722,8 @@ def _gallery_command(job: Job, browser: Optional[str]) -> List[str]:
         "--dest",
         str(IMAGES_ROOT),
         "--no-mtime",
+        "-o",
+        "directory=[]",
         "--filename",
         GALLERY_NAME,
         "--filter",
@@ -741,6 +743,17 @@ def _scan_images() -> set:
         if path.is_file() and path.suffix.lower() in IMAGE_EXT | VIDEO_EXT:
             found.add(str(path))
     return found
+
+
+def image_path(rel: str) -> Path:
+    """A picture inside the images folder; anything that leads out of it is refused."""
+    root = IMAGES_ROOT.resolve()
+    candidate = (IMAGES_ROOT / rel).resolve()
+    if candidate != root and root not in candidate.parents:
+        raise HTTPException(status_code=400, detail="That picture is outside the images folder.")
+    if not candidate.is_file():
+        raise HTTPException(status_code=404, detail="That picture is no longer there.")
+    return candidate
 
 
 def _has_video_stream(path: Path) -> bool:
@@ -3921,17 +3934,55 @@ def reveal(payload: RevealRequest) -> dict:
     return {"ok": True, "path": str(target)}
 
 
+@app.get("/api/images")
+def images() -> dict:
+    """The pictures Images mode has saved, newest first."""
+    root = IMAGES_ROOT.resolve()
+    rows: List[dict] = []
+    for text in _scan_images():
+        path = Path(text)
+        try:
+            stat = path.stat()
+            rel = str(path.relative_to(root))
+        except (OSError, ValueError):
+            continue
+        rows.append(
+            {
+                "path": rel,
+                "name": path.name,
+                "added": stat.st_mtime,
+                "size": stat.st_size,
+            }
+        )
+    # Newest post first; within one second the numbered names keep a carousel in order.
+    rows.sort(key=lambda row: (-row["added"], row["name"]))
+    return {"root": str(IMAGES_ROOT), "images": rows[:500], "total": len(rows)}
+
+
+@app.get("/api/image")
+def image(path: str = "") -> FileResponse:
+    target = image_path(path)
+    if target.suffix.lower() not in IMAGE_EXT:
+        raise HTTPException(status_code=400, detail="That file is not a picture.")
+    return FileResponse(target, headers={"Cache-Control": "no-store"})
+
+
 @app.post("/api/images/reveal")
-def reveal_images() -> dict:
-    """Open the folder Images mode downloads into."""
-    IMAGES_ROOT.mkdir(parents=True, exist_ok=True)
+def reveal_images(payload: Optional[RevealRequest] = None) -> dict:
+    """Open the images folder, or one picture in it, in Finder."""
+    target = IMAGES_ROOT
+    if payload is not None and payload.path:
+        target = image_path(payload.path)
+    else:
+        IMAGES_ROOT.mkdir(parents=True, exist_ok=True)
     if sys.platform != "darwin":
-        return {"ok": False, "detail": f"Revealing is wired for macOS; the folder is {IMAGES_ROOT}"}
+        return {"ok": False, "detail": f"Revealing is wired for macOS; the folder is {target}"}
+    command = ["open", "-R", str(target)] if target.is_file() else ["open", str(target)]
     try:
-        subprocess.run(["open", str(IMAGES_ROOT)], check=False)
+        subprocess.run(command, check=False)
     except OSError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
-    return {"ok": True, "path": str(IMAGES_ROOT)}
+    return {"ok": True, "path": str(target)}
 
 
 @app.post("/api/shutdown")

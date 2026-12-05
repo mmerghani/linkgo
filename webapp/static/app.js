@@ -5,6 +5,7 @@ const state = {
   mode: "audio",
   items: [],
   jobs: [],
+  images: [],
   playing: null,
   filter: "",
   sort: "added", // added | title | title-desc | artist | longest | shortest
@@ -330,7 +331,10 @@ async function pollJobs() {
     });
     state.jobs = data.jobs;
     renderQueue();
-    if (finishedNow) await loadLibrary();
+    if (finishedNow) {
+      await loadLibrary();
+      if (!imagesSurface.hidden) loadImages();
+    }
   } catch (err) {
     /* the server is briefly unreachable while restarting — just retry */
   }
@@ -2149,6 +2153,7 @@ const captureConstraints = {
 
 const pasteSection = $("paste-surface");
 const pasteTagline = $("paste-tagline");
+const imagesSurface = $("images-surface");
 const surfaceTabs = Array.from(document.querySelectorAll("[data-surface]"));
 
 // Where the page stood when the Channels tab was opened. That tab locks the page
@@ -2157,7 +2162,7 @@ const surfaceTabs = Array.from(document.querySelectorAll("[data-surface]"));
 let channelsReturnScroll = 0;
 
 function showSurface(name) {
-  const target = name === "record" ? "record" : name === "channels" ? "channels" : "paste";
+  const target = ["record", "channels", "images"].includes(name) ? name : "paste";
   if (target !== "record" && activeRecorder && activeRecorder.state === "recording") {
     recordStatus.textContent = "Stop the recording before leaving this tab.";
     return;
@@ -2166,6 +2171,7 @@ function showSurface(name) {
   pasteTagline.hidden = target !== "paste";
   recorderSection.hidden = target !== "record";
   channelsSurface.hidden = target !== "channels";
+  imagesSurface.hidden = target !== "images";
   // The Channels tab is its own room: the library, the panels that belong to it
   // and the masthead buttons that act on it leave the page while it is open,
   // and come back exactly as they were on the other two tabs. Nothing here
@@ -2184,6 +2190,8 @@ function showSurface(name) {
   } else if (target === "channels") {
     loadSavedChannels();
     channelsUrl.focus({ preventScroll: true });
+  } else if (target === "images") {
+    loadImages();
   } else {
     $("links").focus({ preventScroll: true });
   }
@@ -4489,6 +4497,113 @@ async function syncFavoritesOnFocus() {
 window.addEventListener("focus", syncFavoritesOnFocus);
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") syncFavoritesOnFocus();
+});
+
+/* ------------------------------------------------------------------ images */
+
+const imagesGrid = $("images-grid");
+const imagesEmpty = $("images-empty");
+const imageViewer = $("image-viewer");
+let imageIndex = -1;
+
+function imageUrl(rel) {
+  return `/api/image?path=${encodeURIComponent(rel)}`;
+}
+
+async function loadImages() {
+  try {
+    const response = await fetch("/api/images");
+    if (!response.ok) return;
+    const data = await response.json();
+    state.images = Array.isArray(data.images) ? data.images : [];
+    paintImages();
+  } catch (err) {
+    /* the server is briefly unreachable while restarting — just retry */
+  }
+}
+
+function paintImages() {
+  imagesGrid.replaceChildren();
+  state.images.forEach((item, index) => {
+    const card = document.createElement("li");
+    card.className = "img-card";
+    const button = document.createElement("button");
+    button.className = "img-open";
+    button.type = "button";
+    button.dataset.index = String(index);
+    button.title = item.name;
+    const img = document.createElement("img");
+    img.src = imageUrl(item.path);
+    img.alt = item.name;
+    img.loading = "lazy";
+    img.decoding = "async";
+    button.appendChild(img);
+    card.appendChild(button);
+    imagesGrid.appendChild(card);
+  });
+  imagesEmpty.hidden = state.images.length > 0;
+}
+
+function openImage(index) {
+  if (!state.images.length) return;
+  imageIndex = (index + state.images.length) % state.images.length;
+  const item = state.images[imageIndex];
+  const picture = $("image-viewer-img");
+  picture.src = imageUrl(item.path);
+  picture.alt = item.name;
+  $("image-viewer-name").textContent = item.name;
+  $("image-viewer-count").textContent = `${imageIndex + 1} of ${state.images.length}`;
+  imageViewer.hidden = false;
+  document.body.classList.add("viewer-open");
+  $("image-viewer-close").focus({ preventScroll: true });
+}
+
+function closeImage() {
+  if (imageViewer.hidden) return;
+  imageViewer.hidden = true;
+  $("image-viewer-img").removeAttribute("src");
+  document.body.classList.remove("viewer-open");
+  imageIndex = -1;
+}
+
+function stepImage(delta) {
+  if (imageViewer.hidden) return;
+  openImage(imageIndex + delta);
+}
+
+imagesGrid.addEventListener("click", (event) => {
+  const button = event.target.closest(".img-open");
+  if (button) openImage(Number(button.dataset.index));
+});
+$("image-viewer-prev").addEventListener("click", () => stepImage(-1));
+$("image-viewer-next").addEventListener("click", () => stepImage(1));
+$("image-viewer-close").addEventListener("click", closeImage);
+imageViewer.addEventListener("click", (event) => {
+  if (event.target === imageViewer) closeImage();
+});
+$("image-viewer-reveal").addEventListener("click", async () => {
+  const item = state.images[imageIndex];
+  if (!item) return;
+  try {
+    await fetch("/api/images/reveal", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: item.path }),
+    });
+  } catch (err) {
+    flash("Could not open the images folder.");
+  }
+});
+$("images-reveal").addEventListener("click", () => {
+  fetch("/api/images/reveal", { method: "POST" }).catch(() =>
+    flash("Could not open the images folder.")
+  );
+});
+document.addEventListener("keydown", (event) => {
+  if (imageViewer.hidden) return;
+  if (event.key === "Escape") closeImage();
+  else if (event.key === "ArrowLeft") stepImage(-1);
+  else if (event.key === "ArrowRight") stepImage(1);
 });
 
 /* -------------------------------------------------------------------- boot */

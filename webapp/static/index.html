@@ -31,10 +31,11 @@
 </header>
 
 <main id="main">
-  <div class="surface-tabs" role="tablist" aria-label="Paste a link, record a tab, or play a channel">
+  <div class="surface-tabs" role="tablist" aria-label="Paste a link, record a tab, play a channel, or see saved pictures">
     <button class="surface-tab is-on" id="surface-paste-tab" type="button" role="tab" aria-selected="true" aria-controls="paste-surface" data-surface="paste">Paste a Link</button>
     <button class="surface-tab" id="surface-record-tab" type="button" role="tab" aria-selected="false" aria-controls="recorder" data-surface="record">Record a Tab</button>
     <button class="surface-tab" id="surface-channels-tab" type="button" role="tab" aria-selected="false" aria-controls="channels-surface" data-surface="channels">Channels</button>
+    <button class="surface-tab" id="surface-images-tab" type="button" role="tab" aria-selected="false" aria-controls="images-surface" data-surface="images">Images</button>
   </div>
 
   <p class="tagline lead" id="paste-tagline">Paste a link. It lands in your Music folder with cover art and tags, ready to play.</p>
@@ -221,6 +222,20 @@
     </div>
   </section>
 
+  <section class="intake images-surface" id="images-surface" role="tabpanel" aria-labelledby="surface-images-tab" hidden>
+    <div class="img-head">
+      <div class="ch-title">
+        <h1 id="images-heading">Images</h1>
+        <p class="field-label" id="images-note">Pictures saved by Images mode, newest first. Click one to see it full size.</p>
+      </div>
+      <div class="ch-tools">
+        <button class="ghost" id="images-reveal" type="button">Show Folder</button>
+      </div>
+    </div>
+    <ul class="img-grid" id="images-grid" aria-label="Saved pictures"></ul>
+    <p class="img-empty" id="images-empty" hidden>No pictures yet. On the Paste tab, choose <b>Images</b> and paste a post's link.</p>
+  </section>
+
   <section class="library" aria-labelledby="library-heading">
     <div class="library-head">
       <h2 id="library-heading">Library <span class="library-count" id="file-count" aria-live="polite">…</span></h2>
@@ -392,6 +407,20 @@
       <button class="primary" id="ch-headers-go" type="submit">Save</button>
     </div>
   </form>
+</div>
+
+<div class="img-viewer" id="image-viewer" hidden role="dialog" aria-modal="true" aria-label="Saved picture">
+  <div class="img-viewer-bar">
+    <p class="img-viewer-name" id="image-viewer-name"></p>
+    <div class="img-viewer-actions">
+      <button class="ghost" id="image-viewer-reveal" type="button">Show in Finder</button>
+      <button class="img-viewer-close" id="image-viewer-close" type="button" aria-label="Close the picture">×</button>
+    </div>
+  </div>
+  <button class="img-step img-step-prev" id="image-viewer-prev" type="button" aria-label="Previous picture">‹</button>
+  <img class="img-viewer-img" id="image-viewer-img" alt="">
+  <button class="img-step img-step-next" id="image-viewer-next" type="button" aria-label="Next picture">›</button>
+  <p class="img-viewer-count" id="image-viewer-count"></p>
 </div>
 
 <audio id="audio" preload="metadata"></audio>
