@@ -10,9 +10,9 @@ Paste one link per line into the field at the top and press **Download** (or jus
 
 - Spotify links go to spotDL, which also writes tags, cover art and lyrics.
 - Everything else — YouTube, SoundCloud, TikTok, Instagram, … — goes to yt-dlp.
-- A TikTok photo post (a slideshow, `tiktok.com/@someone/photo/…`) is downloaded as its sound: the
-  post's music track as a tagged `.mp3`. The pictures themselves are not part of the download —
-  **Record a Tab** captures the slideshow if you want it as video.
+- A TikTok photo post (a slideshow, `tiktok.com/@someone/photo/…`) in **Audio** or **Video** mode
+  is downloaded as its sound: the post's music track as a tagged `.mp3`. Choose **Images** to save
+  the pictures themselves.
 - A short share link — `tiktok.com/t/…`, `vm.tiktok.com/…`, `vt.tiktok.com/…` — is followed to the
   post it opens first, so one that points at a photo post downloads the same way. An expired code
   goes nowhere, and the link is then passed on as it was.
@@ -22,16 +22,29 @@ Paste one link per line into the field at the top and press **Download** (or jus
 - Each link becomes a row in the queue with a progress line. A running download can be cancelled,
   and a finished or failed row can be cleared with **Forget**.
 
-## Audio or Video
+## Audio, Video or Images
 
-The two pills under the field choose what a batch produces:
+The pills under the field choose what a batch produces:
 
-| Mode      | Result                                                               |
-| --------- | -------------------------------------------------------------------- |
-| **Audio** | A tagged `.mp3` with cover art, ready for the library and any player |
-| **Video** | An `.mp4` with its sound, played in Linkgo's video surface           |
+| Mode       | Result                                                                 |
+| ---------- | ---------------------------------------------------------------------- |
+| **Audio**  | A tagged `.mp3` with cover art, ready for the library and any player   |
+| **Video**  | An `.mp4` with its sound, played in Linkgo's video surface             |
+| **Images** | Every picture in the post, in order, under `~/Pictures/Linkgo`         |
 
 The choice applies to every link in that batch; switch modes and paste again for a mixed set.
+
+**Images** is for the platforms whose posts are photos rather than a file: Instagram carousels,
+TikTok slideshows, and anything else with a picture post. A post that mixes pictures and clips saves
+both, numbered `01`, `02`, … in the order they were posted; the slideshow's own music is not copied.
+Files are grouped per site and account (`~/Pictures/Linkgo/instagram/<name>/`). A finished image job
+gets a **Show** button beside **Dismiss** that opens the folder.
+
+Instagram answers a signed-out request with `401` for every post, so Linkgo asks the browser you are
+already signed in to Instagram with (Chrome, Brave, Edge, Firefox, then Safari) for its cookies and
+tries again — it never asks for a password, and macOS may ask once whether Linkgo may read that
+browser. TikTok slideshows need no session. If every attempt fails, the row says so and points at
+signing in to that site in a browser first.
 
 ## The library
 

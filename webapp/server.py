@@ -56,8 +56,11 @@ except Exception:  # pragma: no cover
 HERE = Path(__file__).resolve().parent
 MUSIC_ROOT = Path.home() / "Music"
 IMPORT_ROOT = Path.home() / "Downloads"
+# Pictures are not tracks, so Images mode keeps them out of the library folder.
+IMAGES_ROOT = Path.home() / "Pictures" / "Linkgo"
 AUDIO_EXT = {".mp3", ".m4a", ".flac", ".ogg", ".opus", ".wav", ".aac", ".aiff"}
 VIDEO_EXT = {".mp4", ".webm", ".mkv", ".mov", ".m4v"}
+IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic", ".heif", ".avif"}
 MEDIA_EXT = AUDIO_EXT | VIDEO_EXT
 SCAN_LIMIT = 5000
 
@@ -83,7 +86,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "102"
+UI_VERSION = "103"
 
 
 # --------------------------------------------------------------------------- #
@@ -688,6 +691,58 @@ def build_command(job: Job) -> List[str]:
     return command + ["-f", "bv*+ba/b", "--merge-output-format", "mp4"]
 
 
+# Pictures live under ~/Pictures/Linkgo, grouped by site and account the way
+# gallery-dl does it; numbering the files keeps a carousel in the posted order.
+GALLERY_NAME = "{num:02}_{filename}.{extension}"
+# A TikTok slideshow also carries the post's sound; Images mode is after pictures.
+GALLERY_NO_AUDIO = "extension not in ('mp3', 'm4a', 'opus', 'wav', 'aac', 'flac')"
+# Instagram answers a signed-out request with 401 for every post, so the browser
+# that is already signed in is asked for its cookies. Most likely first.
+GALLERY_BROWSERS = (
+    ("Google Chrome", "chrome"),
+    ("Brave Browser", "brave"),
+    ("Microsoft Edge", "edge"),
+    ("Firefox", "firefox"),
+    ("Safari", "safari"),
+)
+
+
+def _gallery_browsers() -> List[str]:
+    """The gallery-dl cookie sources this Mac can actually offer."""
+    return [
+        slug
+        for app, slug in GALLERY_BROWSERS
+        if Path("/Applications", f"{app}.app").exists()
+    ]
+
+
+def _gallery_command(job: Job, browser: Optional[str]) -> List[str]:
+    command = _tool("gallery-dl") + [
+        job.url,
+        "--dest",
+        str(IMAGES_ROOT),
+        "--no-mtime",
+        "--filename",
+        GALLERY_NAME,
+        "--filter",
+        GALLERY_NO_AUDIO,
+    ]
+    if browser:
+        command += ["--cookies-from-browser", browser]
+    return command
+
+
+def _scan_images() -> set:
+    """Every picture in the images folder, as absolute paths (carousel clips too)."""
+    if not IMAGES_ROOT.exists():
+        return set()
+    found = set()
+    for path in IMAGES_ROOT.rglob("*"):
+        if path.is_file() and path.suffix.lower() in IMAGE_EXT | VIDEO_EXT:
+            found.add(str(path))
+    return found
+
+
 def _has_video_stream(path: Path) -> bool:
     """True when the converted file actually carries a picture track."""
     ffprobe = shutil.which("ffprobe")
@@ -735,15 +790,9 @@ def _tag_recording(path: Path, title: str, artist: str, cover: Optional[bytes]) 
     return None
 
 
-def run_job(job: Job) -> None:
-    if job.status == "cancelled":  # cancelled while it was still queued
-        return
-    job.status = "running"
-    job.started = time.time()
-    before = {row["path"] for row in scan_library()}
-    command = build_command(job)
+def _stream(job: Job, command: List[str]) -> Optional[int]:
+    """Run a downloader with its output echoed into the job; None if it never ran."""
     job.log.append("$ " + " ".join(command))
-
     try:
         job.proc = subprocess.Popen(
             command,
@@ -755,10 +804,8 @@ def run_job(job: Job) -> None:
             errors="replace",
         )
     except Exception as exc:
-        job.status = "error"
         job.error = f"Could not start the downloader: {exc}"
-        job.finished = time.time()
-        return
+        return None
 
     assert job.proc.stdout is not None
     for raw in job.proc.stdout:
@@ -773,11 +820,73 @@ def run_job(job: Job) -> None:
                 job.progress = max(job.progress, min(99.0, float(match.group(1))))
             except ValueError:
                 pass
+    return job.proc.wait()
 
-    code = job.proc.wait()
+
+def _run_gallery(job: Job) -> None:
+    """Save a post's pictures, asking a signed-in browser only when the plain
+    request is refused — Instagram requires a session, TikTok does not."""
+    before = _scan_images()
+    failure = ""
+    for index, browser in enumerate([None] + _gallery_browsers()):
+        if job.status == "cancelled":
+            job.line = "Cancelled"
+            job.finished = time.time()
+            return
+        if browser:
+            job.line = f"Trying your {browser} session…"
+            job.log.append("-- " + job.line)
+        code = _stream(job, _gallery_command(job, browser))
+        if code is None:  # could not even start gallery-dl
+            job.status = "error"
+            job.finished = time.time()
+            return
+        if job.status == "cancelled":
+            job.line = "Cancelled"
+            job.finished = time.time()
+            return
+
+        fresh = sorted(_scan_images() - before)
+        if fresh:
+            job.outputs = fresh
+            job.status = "done"
+            job.progress = 100.0
+            job.line = f"Saved {len(fresh)} file{'s' if len(fresh) != 1 else ''}"
+            job.finished = time.time()
+            return
+        if code == 0:  # the post's pictures are already in the folder
+            job.status = "done"
+            job.progress = 100.0
+            job.line = "Already in your images folder"
+            job.finished = time.time()
+            return
+        failure = job.log[-1] if job.log else f"The downloader exited with code {code}."
+
+    job.status = "error"
+    job.error = failure + (
+        " That page may need a session: sign in to it in your browser and try "
+        "again. Pictures are saved in ~/Pictures/Linkgo."
+    )
+    job.finished = time.time()
+
+
+def run_job(job: Job) -> None:
+    if job.status == "cancelled":  # cancelled while it was still queued
+        return
+    job.status = "running"
+    job.started = time.time()
+    if job.mode == "images":
+        _run_gallery(job)
+        return
+
+    before = {row["path"] for row in scan_library()}
+    code = _stream(job, build_command(job))
     job.finished = time.time()
     if job.status == "cancelled":  # terminate() lands here as a non-zero exit
         job.line = "Cancelled"
+        return
+    if code is None:
+        job.status = "error"
         return
     after = scan_library()
     job.outputs = [row["path"] for row in after if row["path"] not in before]
@@ -790,10 +899,13 @@ def run_job(job: Job) -> None:
         job.status = "error"
         job.error = job.log[-1] if job.log else f"The downloader exited with code {code}."
         if job.kind == "ytdlp":
-            job.error += (
-                " If that page only streams audio and there is no file to fetch, "
-                "use Record a Tab."
-            )
+            if any("No video formats found" in line for line in job.log):
+                job.error += " That post holds pictures, not video — choose Images to save them."
+            else:
+                job.error += (
+                    " If that page only streams audio and there is no file to fetch, "
+                    "use Record a Tab."
+                )
 
 
 def worker() -> None:
@@ -852,6 +964,7 @@ def state() -> dict:
     return {
         "ui": UI_VERSION,
         "music_root": str(MUSIC_ROOT),
+        "images_root": str(IMAGES_ROOT),
         "exists": MUSIC_ROOT.exists(),
         "count": len(scan_library()),
         "spotdl": Path(sys.executable).with_name("spotdl").exists() or shutil.which("spotdl") is not None,
@@ -3274,7 +3387,7 @@ def import_from_downloads(payload: ImportRequest) -> dict:
 
 @app.post("/api/jobs")
 def create_jobs(payload: AddRequest) -> dict:
-    mode = "video" if payload.mode == "video" else "audio"
+    mode = payload.mode if payload.mode in ("video", "images") else "audio"
     clean: List[str] = []
     for raw in payload.urls:
         url = (raw or "").strip()
@@ -3290,7 +3403,8 @@ def create_jobs(payload: AddRequest) -> dict:
     created = []
     with JOBS_LOCK:
         for url in clean:
-            job = Job(id=uuid.uuid4().hex[:12], url=url, mode=mode, kind=detect_kind(url))
+            kind = "gallery" if mode == "images" else detect_kind(url)
+            job = Job(id=uuid.uuid4().hex[:12], url=url, mode=mode, kind=kind)
             JOBS[job.id] = job
             WORK_QUEUE.put(job)
             created.append(job.public())
@@ -3805,6 +3919,19 @@ def reveal(payload: RevealRequest) -> dict:
     except OSError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
     return {"ok": True, "path": str(target)}
+
+
+@app.post("/api/images/reveal")
+def reveal_images() -> dict:
+    """Open the folder Images mode downloads into."""
+    IMAGES_ROOT.mkdir(parents=True, exist_ok=True)
+    if sys.platform != "darwin":
+        return {"ok": False, "detail": f"Revealing is wired for macOS; the folder is {IMAGES_ROOT}"}
+    try:
+        subprocess.run(["open", str(IMAGES_ROOT)], check=False)
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    return {"ok": True, "path": str(IMAGES_ROOT)}
 
 
 @app.post("/api/shutdown")

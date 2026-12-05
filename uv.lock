@@ -675,6 +675,18 @@ wheels = [
 ]
 
 [[package]]
+name = "gallery-dl"
+version = "1.32.22"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "requests" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/e7/07/970c6fef0a3cd27957932d68eb86dffcd32367068d0de1d4cb5fa8865604/gallery_dl-1.32.22.tar.gz", hash = "sha256:4f5aa4ce08a192783bae93c97107faf93541a39b5780a979ea6a2e4793f4bc91", size = 778770, upload-time = "2026-12-04T17:39:17.932Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/9a/17/a923cb2070245a450d306b17918d5e6ba8d152c3edb7a2855d34cae9e5d3/gallery_dl-1.32.22-py3-none-any.whl", hash = "sha256:f174599733cb80aa579efc14304850de9b1704f217b220b52bbd34f9d5187655", size = 963745, upload-time = "2026-12-04T17:39:13.98Z" },
+]
+
+[[package]]
 name = "ghp-import"
 version = "2.1.0"
 source = { registry = "https://pypi.org/simple" }
@@ -902,6 +914,7 @@ dependencies = [
     { name = "beautifulsoup4" },
     { name = "datastar-py" },
     { name = "fastapi" },
+    { name = "gallery-dl" },
     { name = "jinja2" },
     { name = "mutagen" },
     { name = "platformdirs" },
@@ -965,6 +978,7 @@ requires-dist = [
     { name = "beautifulsoup4", specifier = ">=4.12.3,<5" },
     { name = "datastar-py", specifier = ">=1.0.0,<2" },
     { name = "fastapi", specifier = ">=0.162.0,<1" },
+    { name = "gallery-dl", specifier = ">=1.32.22,<2" },
     { name = "jinja2", specifier = ">=3.1.5" },
     { name = "mutagen", specifier = ">=1.47.0,<2" },
     { name = "platformdirs", specifier = ">=4.3.6,<5" },

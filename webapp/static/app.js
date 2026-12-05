@@ -231,12 +231,21 @@ function jobLabel(job) {
 }
 
 function jobMeta(job) {
-  const source = job.kind === "spotify" ? "Spotify" : "yt-dlp";
+  const source =
+    job.kind === "spotify" ? "Spotify" : job.kind === "gallery" ? "gallery-dl" : "yt-dlp";
   const parts = [source];
   if (job.mode === "video") parts.push("video");
+  if (job.mode === "images") parts.push("images");
   if (job.status === "queued") parts.push("waiting for a free slot");
   if (job.status === "running") parts.push(`${job.progress || 0}%`);
-  if (job.status === "done") parts.push(job.outputs.length ? "saved" : "already in your library");
+  if (job.status === "done")
+    parts.push(
+      job.outputs.length
+        ? "saved"
+        : job.mode === "images"
+          ? "already in your images folder"
+          : "already in your library"
+    );
   if (job.status === "cancelled") parts.push("cancelled");
   if (job.status === "running" && job.line) parts.push(job.line);
   return parts.join(" · ");
@@ -251,7 +260,10 @@ function jobRow(job) {
       <p class="q-title">${escapeHtml(jobLabel(job))}</p>
       <p class="q-meta"></p>
     </div>
-    <button class="q-action" type="button"></button>
+    <div class="q-actions">
+      <button class="q-action q-show" type="button" hidden>Show</button>
+      <button class="q-action q-dismiss" type="button"></button>
+    </div>
     <div class="q-bar"></div>`;
   return row;
 }
@@ -263,7 +275,8 @@ function paintJob(row, job) {
   const title = row.querySelector(".q-title");
   const meta = row.querySelector(".q-meta");
   const bar = row.querySelector(".q-bar");
-  const action = row.querySelector(".q-action");
+  const action = row.querySelector(".q-dismiss");
+  const show = row.querySelector(".q-show");
 
   const label = jobLabel(job);
   if (title.textContent !== label) title.textContent = label;
@@ -280,6 +293,7 @@ function paintJob(row, job) {
   const finished = ["done", "error", "cancelled"].includes(job.status);
   action.textContent = finished ? "Dismiss" : "Cancel";
   action.dataset.action = finished ? "forget" : "cancel";
+  show.hidden = !(job.kind === "gallery" && (job.outputs || []).length);
 }
 
 function renderQueue() {
@@ -1816,7 +1830,8 @@ window.addEventListener("resize", () => {
 
 document.querySelectorAll(".mode").forEach((button) => {
   button.addEventListener("click", () => {
-    state.mode = button.dataset.mode === "video" ? "video" : "audio";
+    const choice = button.dataset.mode;
+    state.mode = ["video", "images"].includes(choice) ? choice : "audio";
     document.querySelectorAll(".mode").forEach((other) => {
       const active = other === button;
       other.classList.toggle("is-on", active);
@@ -1866,6 +1881,10 @@ links.addEventListener("keydown", (event) => {
 });
 
 queueList.addEventListener("click", async (event) => {
+  if (event.target.closest(".q-show")) {
+    fetch("/api/images/reveal", { method: "POST" }).catch(() => flash("Could not open the images folder."));
+    return;
+  }
   const button = event.target.closest(".q-action");
   if (!button) return;
   const row = button.closest(".qrow");

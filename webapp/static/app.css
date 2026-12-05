@@ -530,6 +530,12 @@ textarea#links:focus {
 
 .q-action:hover { border-color: var(--text); }
 
+.q-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .q-bar {
   position: absolute;
   left: 0;
