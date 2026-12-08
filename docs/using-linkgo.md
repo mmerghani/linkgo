@@ -477,3 +477,23 @@ password of its own: only devices signed in to your tailnet can open the page.
 `sh scripts/tailscale-serve.sh status` shows what is shared at the moment, and
 `sh scripts/tailscale-serve.sh stop` turns it off again. Tailscale remembers the share, so it does
 not need setting up again after a restart.
+
+### Listening with the screen off
+
+Audio keeps playing when the phone locks or you move to another app, and the lock screen shows the
+track with play, pause and skip. Two things make that work, and both are on purpose:
+
+- **The level meter is desktop-only.** It is drawn from a Web Audio graph, and iOS silences a Web
+  Audio graph the moment the app leaves the foreground. On the phone the player keeps the plain
+  media pipeline, which is the one iOS lets run with the screen locked.
+- **The audio element loops, and Linkgo reads the jump back to 0:00 as the end of the track.** iOS
+  closes a page's audio session when a track finishes by itself, and in the background it will not
+  reopen one — the queue would sit on a paused track until you opened Linkgo again. Because the
+  track never really finishes, the session survives and the next track starts on its own.
+
+When the queue reaches its end with repeat off, playback stops there, exactly as it does on the
+desktop.
+
+Video cannot keep playing behind a locked screen — iOS stops it. Use **picture in picture** (the
+small square button on the clip) and it carries on in its own window, which iOS does allow in the
+background.

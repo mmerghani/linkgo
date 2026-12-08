@@ -640,11 +640,7 @@ function applyRename(oldPath, data) {
     if (media) {
       const restore = () => {
         media.removeEventListener("loadedmetadata", restore);
-        try {
-          media.currentTime = at;
-        } catch (err) {
-          /* some containers refuse an early seek — playback still resumes */
-        }
+        seekMedia(media, at);
         if (resume) media.play().catch(() => {});
       };
       media.addEventListener("loadedmetadata", restore);
@@ -688,7 +684,17 @@ let analyser = null;
 let samples = null;
 let rafId = null;
 
+/* Web Audio is a trap for background playback: iOS mutes anything routed through
+   an AudioContext as soon as the app leaves the foreground (WebKit bug 231105),
+   and createMediaElementSource() can never be taken back off that graph. The
+   level meter therefore stays desktop-only. On a phone the element keeps the
+   plain media pipeline — the one iOS lets keep playing with the screen locked. */
+const meterSupported =
+  !/iPhone|iPad|iPod/.test(navigator.userAgent) &&
+  !(navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
 function hookAnalyser(element) {
+  if (!meterSupported) return;
   if (!window.AudioContext && !window.webkitAudioContext) return;
   if (!audioContext) {
     const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -710,6 +716,88 @@ function hookAnalyser(element) {
 function currentMedia() {
   if (!state.playing) return null;
   return state.playing.kind === "video" ? videoEl : audioEl;
+}
+
+/* ------------------------------------------------- lock-screen session */
+
+/* Safari 16.4+ asks the page what its audio is for. "playback" is the session
+   that survives a locked screen and shows up in Control Center. */
+try {
+  if (navigator.audioSession) navigator.audioSession.type = "playback";
+} catch (err) {
+  /* no audioSession here; the media element's own session still applies */
+}
+
+const SESSION_ART = "/static/brand/icon-512.png";
+
+function paintMediaSession(item) {
+  if (!("mediaSession" in navigator)) return;
+  try {
+    if (!item) {
+      navigator.mediaSession.metadata = null;
+      return;
+    }
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: item.title || item.name || "Linkgo",
+      artist: item.artist || (item.kind === "video" ? "Video" : ""),
+      album: item.album || "",
+      artwork: [
+        { src: SESSION_ART, sizes: "192x192", type: "image/png" },
+        { src: SESSION_ART, sizes: "512x512", type: "image/png" },
+      ],
+    });
+  } catch (err) {
+    /* an older browser without MediaMetadata keeps its default panel */
+  }
+}
+
+function paintSessionState() {
+  if (!("mediaSession" in navigator)) return;
+  const media = currentMedia();
+  try {
+    navigator.mediaSession.playbackState = media && !media.paused ? "playing" : "paused";
+  } catch (err) {
+    /* ignore */
+  }
+}
+
+function nudgeMedia(delta) {
+  const media = currentMedia();
+  if (!media || !Number.isFinite(media.duration)) return;
+  seekMedia(media, Math.min(Math.max(media.currentTime + delta, 0), media.duration));
+}
+
+if ("mediaSession" in navigator) {
+  const offerAction = (action, run) => {
+    try {
+      navigator.mediaSession.setActionHandler(action, run);
+    } catch (err) {
+      /* this browser does not offer that action */
+    }
+  };
+  offerAction("play", () => {
+    const media = currentMedia();
+    if (media) media.play().catch(() => {});
+  });
+  offerAction("pause", () => {
+    const media = currentMedia();
+    if (media) media.pause();
+  });
+  offerAction("previoustrack", () => {
+    if (state.playing && state.playing.streaming) stepChannel(-1);
+    else previousTrack();
+  });
+  offerAction("nexttrack", () => {
+    if (state.playing && state.playing.streaming) stepChannel(1);
+    else nextTrack();
+  });
+  offerAction("seekto", (details) => {
+    const media = currentMedia();
+    if (!media || !details || typeof details.seekTime !== "number") return;
+    seekMedia(media, details.seekTime);
+  });
+  offerAction("seekbackward", (details) => nudgeMedia(-((details && details.seekOffset) || 10)));
+  offerAction("seekforward", (details) => nudgeMedia((details && details.seekOffset) || 10));
 }
 
 function setTransport(playing) {
@@ -758,6 +846,7 @@ function startItem(item, autoplay = true, remember = true) {
 
   nowTitle.textContent = item.title;
   nowMeta.textContent = [item.artist, item.album].filter(Boolean).join(" — ") || item.name;
+  paintMediaSession(item);
   playButton.disabled = false;
   prevButton.disabled = false;
   nextButton.disabled = false;
@@ -902,11 +991,7 @@ function previousTrack() {
 function replayCurrent() {
   const media = currentMedia();
   if (!media) return;
-  try {
-    media.currentTime = 0;
-  } catch (err) {
-    /* not seekable yet — play() will still restart it */
-  }
+  seekMedia(media, 0);
   hookAnalyser(media);
   media.play().catch(() => {});
 }
@@ -1633,23 +1718,88 @@ function refreshClock() {
   paintLyrics(media.currentTime);
 }
 
+/* iOS tears the page's audio session down the moment a track reaches its natural
+   end, and a session torn down in the background cannot be opened again there:
+   the next track loads but sits paused until Linkgo is brought forward. A looping
+   element never "ends" — it wraps to 0:00 — so the session stays alive and the
+   queue keeps moving with the screen locked. The wrap is detected below and
+   treated exactly like an ended track. */
+audioEl.loop = true;
+
+let lastAudioTime = 0;
+/* A seek we ask for — or one the listener drags — moves the clock in a way that
+   can look like a wrap. The first clock tick after a seek is never trusted. */
+let skipNextWrap = false;
+
+function suppressWrap() {
+  skipNextWrap = true;
+}
+
+function seekMedia(media, time) {
+  suppressWrap();
+  try {
+    media.currentTime = time;
+  } catch (err) {
+    /* some containers refuse an early seek — playback still resumes */
+  }
+}
+
+function handleTrackEnd(media, natural = false) {
+  refreshClock();
+  if (state.playing && state.playing.streaming) return;
+  if (media !== currentMedia()) return;
+  // repeat one is already handled: the loop restarted the track in place
+  if (state.repeat === "one") {
+    if (!media.loop) replayCurrent();
+    return;
+  }
+  setTransport(false);
+  const before = state.playing ? state.playing.path : null;
+  nextTrack({ fromEnded: true });
+  const unchanged = state.playing ? state.playing.path === before : true;
+  // the queue ran out: a looping last track would otherwise play for ever
+  if (natural && unchanged) {
+    media.pause();
+    seekMedia(media, 0);
+  }
+}
+
+/* A track that reaches its end rewinds to zero on its own. Seeing the clock jump
+   back from the tail to the head is what "ended" would have told us. */
+audioEl.addEventListener("timeupdate", () => {
+  const duration = audioEl.duration;
+  const now = audioEl.currentTime;
+  const wrapped =
+    Number.isFinite(duration) &&
+    duration > 1 &&
+    !audioEl.paused &&
+    lastAudioTime > duration - 1.2 &&
+    now < 1.2 &&
+    !skipNextWrap;
+  lastAudioTime = now;
+  skipNextWrap = false;
+  if (wrapped) handleTrackEnd(audioEl, true);
+});
+
+// a fresh src counts from zero again
+audioEl.addEventListener("loadedmetadata", () => {
+  lastAudioTime = 0;
+});
+audioEl.addEventListener("emptied", () => {
+  lastAudioTime = 0;
+});
+
 [audioEl, videoEl].forEach((media) => {
   media.addEventListener("play", () => {
     setTransport(true);
+    paintSessionState();
     if (!rafId) rafId = requestAnimationFrame(drawMeter);
   });
-  media.addEventListener("pause", () => setTransport(false));
-  media.addEventListener("ended", () => {
-    refreshClock();
-    if (state.playing && state.playing.streaming) return;
-    if (media !== currentMedia()) return;
-    if (state.repeat === "one") {
-      replayCurrent();
-      return;
-    }
+  media.addEventListener("pause", () => {
     setTransport(false);
-    nextTrack({ fromEnded: true });
+    paintSessionState();
   });
+  media.addEventListener("ended", () => handleTrackEnd(media, true));
   media.addEventListener("timeupdate", refreshClock);
   media.addEventListener("loadedmetadata", refreshClock);
   media.addEventListener("error", () => {
@@ -1660,7 +1810,7 @@ function refreshClock() {
 seek.addEventListener("input", () => {
   const media = currentMedia();
   if (!media || !Number.isFinite(media.duration) || media.duration <= 0) return;
-  media.currentTime = (Number(seek.value) / 1000) * media.duration;
+  seekMedia(media, (Number(seek.value) / 1000) * media.duration);
 });
 
 playButton.addEventListener("click", togglePlayback);
@@ -4446,7 +4596,7 @@ window.addEventListener("resize", () => {
    own close button, so the big panel steps aside while the clip is in there and
    comes back if that little window is closed. */
 function paintPipButton() {
-  const poppedOut = document.pictureInPictureElement === videoEl;
+  const poppedOut = inPictureInPicture();
   const label = poppedOut ? "Close picture in picture" : "Picture in picture";
   videoPipButton.setAttribute("aria-label", label);
   videoPipButton.title = label;
@@ -4466,15 +4616,46 @@ videoEl.addEventListener("leavepictureinpicture", () => {
   document.body.classList.add("video-open");
 });
 
+/* Safari never implemented document.pictureInPictureEnabled — it exposes the
+   older webkit presentation-mode pair instead, which is the only way iOS offers
+   picture in picture at all. Without this the button stayed hidden on a phone
+   and a clip could not survive the screen locking. */
+const pipSupported = Boolean(
+  document.pictureInPictureEnabled ||
+    (typeof videoEl.webkitSupportsPresentationMode === "function" &&
+      videoEl.webkitSupportsPresentationMode("picture-in-picture"))
+);
+
+function inPictureInPicture() {
+  return document.pictureInPictureElement === videoEl || videoEl.webkitPresentationMode === "picture-in-picture";
+}
+
 /* No button at all in a browser that cannot do it. */
-if (document.pictureInPictureEnabled) videoPipButton.hidden = false;
+if (pipSupported) videoPipButton.hidden = false;
+
+videoEl.addEventListener("webkitpresentationmodechanged", () => {
+  paintPipButton();
+  const poppedOut = inPictureInPicture();
+  if (poppedOut) {
+    videoSurface.hidden = true;
+    document.body.classList.remove("video-open");
+    return;
+  }
+  if (!state.playing || state.playing.kind !== "video") return;
+  if (!videoEl.getAttribute("src")) return;
+  videoSurface.hidden = false;
+  document.body.classList.add("video-open");
+});
 
 videoPipButton.addEventListener("click", async () => {
   try {
-    if (document.pictureInPictureElement === videoEl) {
-      await document.exitPictureInPicture();
-    } else {
+    if (inPictureInPicture()) {
+      if (document.exitPictureInPicture) await document.exitPictureInPicture();
+      else videoEl.webkitSetPresentationMode("inline");
+    } else if (videoEl.requestPictureInPicture) {
       await videoEl.requestPictureInPicture();
+    } else {
+      videoEl.webkitSetPresentationMode("picture-in-picture");
     }
   } catch (err) {
     flash("That clip could not pop out into picture in picture.");
