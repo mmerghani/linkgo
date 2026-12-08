@@ -72,7 +72,7 @@ jobs:
           uv venv --python 3.11
           uv sync
 
-      - uses: FedericoCarboni/setup-ffmpeg@v2
+      - uses: FedericoCarboni/setup-ffmpeg@v3
         id: setup-ffmpeg
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
