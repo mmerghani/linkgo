@@ -457,3 +457,23 @@ This is the quickest way in for files you downloaded by hand, or that a site han
 Linkgo. The first time, macOS asks whether Linkgo may read your Downloads folder — choose **Allow**,
 or the panel stays empty. If it was refused once, switch Linkgo on under System Settings › Privacy &
 Security › Files and Folders.
+
+## Use Linkgo from your phone
+
+Linkgo can be opened on an iPhone or iPad that shares your Tailscale network. The Mac keeps doing the
+work — the same library, the same jobs, the same pictures — and the phone drives it.
+
+The Mac has to stay awake while the phone is using it. Plug it in and leave the lid open; the display
+may switch off, the machine keeps serving. Nothing is exposed to the internet, and Linkgo gets no
+password of its own: only devices signed in to your tailnet can open the page.
+
+1. Install Tailscale on the Mac and on the phone, signed in to the same tailnet.
+2. Open the Tailscale admin console, go to **DNS** and turn on **HTTPS Certificates** the first time.
+3. With Linkgo running, run `sh scripts/tailscale-serve.sh` in the Linkgo folder. It prints an address
+   like `https://your-mac.tailXXXX.ts.net/`.
+4. Open that address in Safari and choose **Share › Add to Home Screen**. The icon opens Linkgo full
+   screen, with no browser bars around it.
+
+`sh scripts/tailscale-serve.sh status` shows what is shared at the moment, and
+`sh scripts/tailscale-serve.sh stop` turns it off again. Tailscale remembers the share, so it does
+not need setting up again after a restart.

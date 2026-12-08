@@ -54,6 +54,10 @@ except Exception:  # pragma: no cover
     ID3 = TIT2 = MP4 = APIC = TALB = TPE1 = TDRC = TRCK = MP4Cover = None
 
 HERE = Path(__file__).resolve().parent
+# Safari and Chrome only accept a manifest served as JSON, and Python's
+# mimetypes table does not know .webmanifest out of the box.
+mimetypes.add_type("application/manifest+json", ".webmanifest")
+
 MUSIC_ROOT = Path.home() / "Music"
 IMPORT_ROOT = Path.home() / "Downloads"
 # Pictures are not tracks, so Images mode keeps them out of the library folder.
@@ -86,7 +90,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "108"
+UI_VERSION = "109"
 
 
 # --------------------------------------------------------------------------- #
