@@ -702,6 +702,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#use-linkgo-from-your-phone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Use Linkgo from your phone
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -3334,6 +3345,23 @@ older files</strong> to load the rest.</p>
 Linkgo. The first time, macOS asks whether Linkgo may read your Downloads folder — choose <strong>Allow</strong>,
 or the panel stays empty. If it was refused once, switch Linkgo on under System Settings › Privacy &amp;
 Security › Files and Folders.</p>
+<h2 id="use-linkgo-from-your-phone">Use Linkgo from your phone<a class="headerlink" href="#use-linkgo-from-your-phone" title="Permanent link">¤</a></h2>
+<p>Linkgo can be opened on an iPhone or iPad that shares your Tailscale network. The Mac keeps doing the
+work — the same library, the same jobs, the same pictures — and the phone drives it.</p>
+<p>The Mac has to stay awake while the phone is using it. Plug it in and leave the lid open; the display
+may switch off, the machine keeps serving. Nothing is exposed to the internet, and Linkgo gets no
+password of its own: only devices signed in to your tailnet can open the page.</p>
+<ol>
+<li>Install Tailscale on the Mac and on the phone, signed in to the same tailnet.</li>
+<li>Open the Tailscale admin console, go to <strong>DNS</strong> and turn on <strong>HTTPS Certificates</strong> the first time.</li>
+<li>With Linkgo running, run <code>sh scripts/tailscale-serve.sh</code> in the Linkgo folder. It prints an address
+   like <code>https://your-mac.tailXXXX.ts.net/</code>.</li>
+<li>Open that address in Safari and choose <strong>Share › Add to Home Screen</strong>. The icon opens Linkgo full
+   screen, with no browser bars around it.</li>
+</ol>
+<p><code>sh scripts/tailscale-serve.sh status</code> shows what is shared at the moment, and
+<code>sh scripts/tailscale-serve.sh stop</code> turns it off again. Tailscale remembers the share, so it does
+not need setting up again after a restart.</p>
 
 
 
