@@ -146,6 +146,12 @@ The tab is its own room: when you move to Paste a Link, Record a Tab, Channels o
 stops and the player and Up next go away with the tab. They are back when you return to Watch.
 Nothing from YouTube is left beside your library, in sight or in sound.
 
+The tab also remembers what you did last. When you open Linkgo again, the **Watch** tab comes
+back with your last search in the box and the same results under it, so it opens on your search
+instead of an empty page. The first time you use it there is nothing to bring back, and the tab
+starts empty. If you watched a video from a pasted link instead, the last video waits there as one
+row, ready to play again.
+
 Search by name, or paste a video link straight into the box. Each result shows its picture, channel,
 time and view count. Press one and it plays on the page, with the title, channel, views and date
 under it and YouTube's own suggestions down the side under **Up next**. **Next** under the player
@@ -186,10 +192,12 @@ the link on a computer where there is no sheet. **Copy link** puts the ordinary 
 clipboard. **YouTube**, with the red YouTube mark, opens the same video on youtube.com in a new tab,
 for the comments and the like button.
 
-**Picking the picture size.** Next to the player are **480p** and **720p**. The small one arrives
-quickly and the tall one is sharper; both are merged on the Mac the first time you play a video, so
-the tall one simply takes longer to start. Linkgo remembers which one you picked. Use **Download**
-when you want the best copy YouTube offers.
+**The picture size is picked for you.** There is nothing to choose: Linkgo prepares the sharp
+720p picture for a normal video, and the quicker 480p one for a mix longer than half an hour,
+where the tall file would take much longer to fetch. The first play still takes a few seconds
+while the Mac merges the picture with its sound; after that the file waits on the Mac for six
+hours, so the same video starts at once. Use **Download** when you want the best copy YouTube
+offers.
 
 **Limits worth knowing.** The Mac must be awake and on the network, because it is the one fetching
 and passing the stream. Live streams, videos that need a signed-in account, and films with copy

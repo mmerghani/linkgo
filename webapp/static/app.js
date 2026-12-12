@@ -719,7 +719,6 @@ function hookAnalyser(element) {
 const watchState = {
   active: false,
   mode: "video",
-  height: 480,
   autoplay: true,
   history: [],
   loading: false,
@@ -855,30 +854,11 @@ const wShare = $("w-share");
 const wOpen = $("w-open");
 const wAutoplay = $("w-autoplay");
 const wBigPlay = $("w-bigplay");
-const WATCH_HEIGHT_KEY = "linkgo.watch.height";
 const WATCH_AUTOPLAY_KEY = "linkgo.watch.autoplay";
-
-function paintWatchHeight() {
-  document.querySelectorAll("[data-w-height]").forEach((button) => {
-    const on = Number(button.dataset.wHeight) === watchState.height;
-    button.classList.toggle("is-on", on);
-    button.setAttribute("aria-checked", String(on));
-  });
-  const group = $("w-quality");
-  // The size of the picture means nothing while only the sound is playing.
-  if (group) group.hidden = watchState.mode === "audio";
-}
-
-function readWatchHeight() {
-  try {
-    return localStorage.getItem(WATCH_HEIGHT_KEY) === "720" ? 720 : 480;
-  } catch (err) {
-    return 480; // storage can be off; the choice simply does not outlive the page
-  }
-}
-
-watchState.height = readWatchHeight();
-paintWatchHeight();
+// What the tab shows when it opens again, so a reload comes back to the last
+// search instead of an empty page.
+const WATCH_LAST_KEY = "linkgo.watch.last";
+const WATCH_RECENT_KEY = "linkgo.watch.recent";
 
 function readWatchAutoplay() {
   try {
@@ -1020,6 +1000,76 @@ function watchRow(item, onPick) {
   return row;
 }
 
+/* Watch used to open empty after a reload, and then a song had to be typed in
+   again. The last search now stays on this device: the words in the box and the
+   rows that answered them. A video opened from a pasted link leaves one row of
+   its own, for when there is no search to bring back. */
+function readWatchSaved(key) {
+  try {
+    const value = JSON.parse(localStorage.getItem(key) || "null");
+    return value && typeof value === "object" ? value : null;
+  } catch (err) {
+    return null; // storage can be off, and the tab simply starts empty
+  }
+}
+
+function writeWatchSaved(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (err) {
+    /* storage can be off, and the tab simply starts empty */
+  }
+}
+
+/* A saved row is read back from storage, so nothing in it is trusted: only a
+   real id and plain text get through. */
+function watchSavedItem(value) {
+  if (!value || typeof value !== "object") return null;
+  const id = String(value.id || "");
+  if (!/^[A-Za-z0-9_-]{11}$/.test(id)) return null;
+  return {
+    id,
+    title: String(value.title || ""),
+    channel: String(value.channel || ""),
+    duration: value.duration == null ? null : Number(value.duration),
+    views: value.views == null ? null : Number(value.views),
+  };
+}
+
+function rememberWatchSearch(query, items) {
+  writeWatchSaved(WATCH_LAST_KEY, {
+    q: String(query || ""),
+    items: items.map(watchSavedItem).filter(Boolean).slice(0, 18),
+  });
+}
+
+function rememberWatchVideo(item) {
+  writeWatchSaved(WATCH_RECENT_KEY, watchSavedItem(item));
+}
+
+function paintWatchLast() {
+  const last = readWatchSaved(WATCH_LAST_KEY);
+  const items = Array.isArray(last && last.items)
+    ? last.items.map(watchSavedItem).filter(Boolean)
+    : [];
+  if (items.length) {
+    const query = String((last && last.q) || "").trim();
+    wQuery.value = query;
+    wResults.innerHTML = "";
+    wResults.hidden = false;
+    wWatch.hidden = true;
+    items.forEach((item) => wResults.append(watchRow(item, (pick) => watchOpen(pick.id))));
+    watchSay(query ? `Your last search: ${query}` : "Your last search.");
+    return;
+  }
+  const recent = watchSavedItem(readWatchSaved(WATCH_RECENT_KEY));
+  if (!recent) return;
+  wResults.innerHTML = "";
+  wResults.hidden = false;
+  wResults.append(watchRow(recent, () => watchOpen(recent.id)));
+  watchSay("Your last video. Press it to play again.");
+}
+
 function watchSearch(query) {
   const text = (query || "").trim();
   if (!text) return;
@@ -1047,6 +1097,7 @@ function watchSearch(query) {
         watchSay("Nothing came back for that search.");
         return;
       }
+      rememberWatchSearch(text, items);
       watchSay(`${items.length} videos`);
       items.forEach((item) => wResults.append(watchRow(item, (pick) => watchOpen(pick.id))));
     })
@@ -1088,6 +1139,9 @@ async function watchOpen(id, options = {}) {
     if (token !== wOpenToken) return;
     if (!response.ok) throw new Error(data.detail || "That video could not be opened.");
     watchState.item = data;
+    // A live stream cannot play here, so it must not be the video the tab
+    // brings back on the next visit.
+    if (data.video) rememberWatchVideo(data);
     wOpen.href = `https://www.youtube.com/watch?v=${encodeURIComponent(data.id || id)}`;
     wChannel.textContent = data.channel || "YouTube";
     wChannel.href =
@@ -1135,7 +1189,7 @@ async function watchOpen(id, options = {}) {
 function watchSource(id) {
   return watchState.mode === "audio"
     ? `/api/watch/stream?id=${encodeURIComponent(id)}&kind=audio`
-    : `/api/watch/file?id=${encodeURIComponent(id)}&height=${watchState.height}`;
+    : `/api/watch/file?id=${encodeURIComponent(id)}`;
 }
 
 /* A phone refuses a play() that comes after a network wait. When that happens
@@ -1209,7 +1263,7 @@ function playWatch() {
   }
   wPlayButton.disabled = false;
   if (!audioOnly && (restarted || element.readyState < 2)) {
-    watchSay(`Preparing the ${watchState.height}p picture — a few seconds the first time.`);
+    watchSay("Preparing the picture — a few seconds the first time.");
   }
   watchState.active = true;
   if (restarted || element.paused) {
@@ -1232,13 +1286,12 @@ function setWatchMode(mode) {
     button.classList.toggle("is-on", on);
     button.setAttribute("aria-checked", String(on));
   });
-  paintWatchHeight();
   if (!watchState.item || !watchState.active) return;
   replayWatch(at, wasPlaying);
 }
 
 /* Start the stream again and put the clock back where it was — used when the
-   mode or the picture size changes under a playing video. */
+   mode changes under a playing video. */
 function replayWatch(at, wasPlaying) {
   playWatch();
   const element = watchPlayer();
@@ -1254,23 +1307,6 @@ function replayWatch(at, wasPlaying) {
     else element.addEventListener("loadedmetadata", restore, { once: true });
   }
   if (!wasPlaying) element.pause();
-}
-
-function setWatchHeight(height) {
-  const next = Number(height) >= 720 ? 720 : 480;
-  if (next === watchState.height) return;
-  watchState.height = next;
-  try {
-    localStorage.setItem(WATCH_HEIGHT_KEY, String(next));
-  } catch (err) {
-    /* storage can be off, and the choice still holds for this visit */
-  }
-  paintWatchHeight();
-  if (!watchState.item || watchState.mode !== "video") return;
-  // The other size is a different file: start it and put the clock back.
-  const at = Number.isFinite(wVideo.currentTime) ? wVideo.currentTime : 0;
-  const wasPlaying = watchState.active && !wVideo.paused;
-  replayWatch(at, wasPlaying);
 }
 
 function renderWatchNext(items) {
@@ -1480,10 +1516,6 @@ document.querySelectorAll("[data-w-mode]").forEach((button) => {
   button.addEventListener("click", () => setWatchMode(button.dataset.wMode));
 });
 
-document.querySelectorAll("[data-w-height]").forEach((button) => {
-  button.addEventListener("click", () => setWatchHeight(button.dataset.wHeight));
-});
-
 wVideo.addEventListener("ended", () => {
   // With the page away the Mac must not merge the next picture. The sound of the
   // next video needs no merge, so Audio only keeps moving while the phone sleeps.
@@ -1583,6 +1615,9 @@ wPrevButton.addEventListener("click", () => {
   const back = watchState.history.pop();
   if (back) watchOpen(back, { back: true });
 });
+
+// The tab opens on the last search, or on the last video when there is none.
+paintWatchLast();
 
 function setTransport(playing) {
   playShape.setAttribute("d", playing ? PAUSE_ICON : PLAY_ICON);

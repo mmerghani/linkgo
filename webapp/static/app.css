@@ -2363,7 +2363,6 @@ body.watch-mode .readout-actions .ghost:not(#quit) { display: none; }
 }
 .w-mode:hover { color: var(--text); }
 .w-mode.is-on { background: var(--green); color: #04240f; font-weight: 650; }
-.w-quality[hidden] { display: none; }
 .w-download {
   padding: 8px 18px;
   border-radius: 999px;

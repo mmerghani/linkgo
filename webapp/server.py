@@ -90,7 +90,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "118"
+UI_VERSION = "121"
 
 
 # --------------------------------------------------------------------------- #
@@ -4358,16 +4358,35 @@ def _watch_lock(target: Path) -> threading.Lock:
         return WATCH_LOCKS.setdefault(str(target), threading.Lock())
 
 
-def _watch_file(vid: str, height: int = 480) -> Path:
+WATCH_LONG_MIX = 30 * 60
+
+
+def _watch_height(duration) -> int:
+    """The picture size Linkgo picks by itself: sharp for a normal video, small
+    for a long mix, where the tall file is twice the download before it starts."""
+    try:
+        seconds = float(duration or 0)
+    except (TypeError, ValueError):
+        seconds = 0
+    return 480 if seconds > WATCH_LONG_MIX else 720
+
+
+def _watch_file(vid: str, height: str = "auto") -> Path:
     """A picture with its sound, merged here so it can be sought while it plays."""
-    tall = 720 if int(height or 0) >= 720 else 480
+    asked = str(height or "auto").strip().lower()
+    info = None
+    if asked not in ("480", "720"):
+        info = _watch_info(vid)
+        asked = str(_watch_height(info.get("duration")))
+    tall = int(asked)
     target = WATCH_DIR / f"{vid}-{tall}.mp4"
     if _watch_ready(target):
         return target
 
     # A live stream has no end to merge to. Refuse it before yt-dlp starts, so a
     # tap on one never sets the Mac downloading for quarter of an hour.
-    info = _watch_info(vid)
+    if info is None:
+        info = _watch_info(vid)
     if info.get("live") or not info.get("video"):
         raise HTTPException(status_code=409, detail="That video has no picture to play.")
 
@@ -4408,7 +4427,7 @@ def _watch_merge(vid: str, tall: int, target: Path) -> Path:
 
 
 @app.get("/api/watch/file")
-def watch_file(id: str, request: Request, height: int = 480) -> Response:
+def watch_file(id: str, request: Request, height: str = "auto") -> Response:
     """The picture with its sound, as a file the player can seek in."""
     return _file_response(_watch_file(watch_id(id), height), request)
 
