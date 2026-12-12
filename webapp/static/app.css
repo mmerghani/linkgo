@@ -2322,8 +2322,126 @@ body.watch-mode .readout-actions .ghost:not(#quit) { display: none; }
 .w-input::placeholder { color: var(--muted); }
 .w-input:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 .w-go { border-radius: 999px; padding: 12px 22px; flex: 0 0 auto; width: auto; }
-.w-status { min-height: 1.1em; margin: 0; color: var(--muted); font-size: 13px; }
+.w-tools { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.w-status { flex: 1 1 12em; min-height: 1.1em; margin: 0; color: var(--muted); font-size: 13px; }
 .w-status.is-error { color: var(--danger); }
+.w-temp-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding: 5px 11px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.w-temp-open:hover,
+.w-temp-open[aria-expanded="true"] { background: var(--field); color: var(--text); }
+.w-temp-open svg { opacity: 0.8; }
+.w-temp-count {
+  min-width: 1.5em;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--field);
+  text-align: center;
+  font-size: 11px;
+  line-height: 1.7;
+}
+.w-temp-open:hover .w-temp-count,
+.w-temp-open[aria-expanded="true"] .w-temp-count { background: var(--card); }
+.w-temp-count:empty { display: none; }
+
+/* The pictures Linkgo made to play a video: safe to clear, and made again on
+   the next play. */
+.w-temp {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--hairline);
+  border-radius: 14px;
+  background: var(--card);
+}
+.w-temp-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.w-temp-heading { margin: 0; font-size: 15px; font-weight: 650; }
+.w-temp-close {
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+.w-temp-close:hover { color: var(--text); }
+.w-temp-note { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.w-temp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.w-temp-row {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 8px;
+  border-radius: 10px;
+}
+.w-temp-row:hover { background: var(--card-hover); }
+.w-temp-thumb {
+  display: block;
+  width: 84px;
+  aspect-ratio: 16 / 9;
+  height: auto;
+  object-fit: cover;
+  border-radius: 7px;
+  background: var(--field);
+}
+.w-temp-body { display: grid; gap: 3px; min-width: 0; }
+.w-temp-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.w-temp-meta {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.w-temp-del {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--field);
+  color: var(--danger);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.w-temp-del:hover { background: var(--field-hover); }
+.w-temp-del:disabled { opacity: 0.5; cursor: default; }
+.w-temp-actions { display: flex; justify-content: flex-end; }
+.w-temp-clear {
+  padding: 8px 16px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  background: var(--field);
+  color: var(--danger);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.w-temp-clear:hover { background: var(--field-hover); }
+.w-temp-clear:disabled { opacity: 0.5; cursor: default; }
 
 .w-watch { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
 .w-main { display: grid; gap: 14px; align-content: start; min-width: 0; }
@@ -2369,21 +2487,6 @@ body.watch-mode .readout-actions .ghost:not(#quit) { display: none; }
   font-size: 13px;
 }
 .w-download[hidden] { display: none; }
-/* The transport under the picture is the library's own: the same round buttons,
-   the same icons, so the two players answer the same way. */
-.w-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 0 2px;
-}
-.w-bar .transport.ghost { opacity: 0.88; }
-/* A button that cannot be pressed must look like it: the rule above is more
-   specific than the library's own [disabled] rule. */
-.w-bar .transport:disabled { opacity: 0.3; cursor: default; }
-.w-clock { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
-
 /* The channel row, laid out the way YouTube lays out its own: picture, name,
    how many people follow it, with the name doing the walking. */
 .w-channel { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -2435,6 +2538,8 @@ body.watch-mode .readout-actions .ghost:not(#quit) { display: none; }
 .w-pill svg { flex: 0 0 auto; opacity: 0.9; }
 /* The YouTube mark keeps its own red; the quiet icon opacity would grey it. */
 .w-pill .w-yt-mark { opacity: 1; }
+/* The loop of Autoplay turns green while it is on, like the mode switch. */
+.w-pill[aria-pressed="true"] svg { color: var(--green); }
 
 .w-next-now {
   margin: 0 0 8px;

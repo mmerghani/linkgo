@@ -154,21 +154,20 @@ row, ready to play again.
 
 Search by name, or paste a video link straight into the box. Each result shows its picture, channel,
 time and view count. Press one and it plays on the page, with the title, channel, views and date
-under it and YouTube's own suggestions down the side under **Up next**. **Next** under the player
-jumps to the first suggestion at once, and when a video ends it starts by itself, the way it does on
-YouTube — **Autoplay** turns that off, and the choice stays on this device. **Next** is your own tap,
-so it plays the next video even with Autoplay off.
+under it and YouTube's own suggestions down the side under **Up next**. When a video ends it starts
+the first suggestion by itself, the way it does on YouTube — **Autoplay**, beside the Video switch,
+turns that off, and the choice stays on this device. To move on before the end, press a video under
+**Up next**.
 
-**The same controls as the library.** Under the picture sit the round **previous**, **play/pause** and
-**next** buttons, with the clock on the right — the same ones the library player has at the bottom of
-the window, with the same icons and the same Autoplay toggle beside them. **Previous** goes back to
-the video you came from, **Next** takes the first one under Up next, and the toggle decides whether a
-video that ends starts the next one by itself.
+**One player, not two.** The picture uses the browser's own player: play, pause, seek, volume and
+the time all sit in the bar at the bottom of the picture. Linkgo does not draw a second row under
+it. To move on, press a video under **Up next**, or let **Autoplay** start the first one when the
+video ends.
 
 **The channel.** The video's own row shows the channel: a circle with its first letter, the name —
 which opens the channel on youtube.com — and how many people follow it.
 
-**Video or Audio only.** The switch under the player picks which. *Video* shows the picture and stops
+**Video or Audio only.** The switch under the video picks which. *Video* shows the picture and stops
 when the phone locks or you leave the page. *Audio only* is the one to choose for listening with the
 screen off: it keeps playing, and the lock screen shows the video with play, pause and skip.
 
@@ -178,8 +177,15 @@ YouTube no longer serves a ready-made video file, only separate sound and pictur
 merges them on the Mac into a temporary file the first time you press play. That is the few seconds
 of *Preparing the picture* — and it is why the picture can be scrubbed, paused and put in picture in
 picture once it starts. The file lives in `/tmp/linkgo-watch`; nothing older than six hours is kept,
-and the cleanup happens the next time you play a picture. None of it is in your library or in your
-playlists.
+and the cleanup happens the next time you play a picture or open the temporary files list. None of
+it is in your library or in your playlists.
+
+**Seeing and clearing the temporary files.** **Temporary files**, just under the search box, shows
+what waits in `/tmp/linkgo-watch`: the picture, title, size and age of each file, and how much room
+the folder takes. **Delete** removes one file; **Delete all** empties the folder. Linkgo also clears
+the folder by itself — nothing older than six hours stays, and only the newest twelve are kept — so
+this is only for when you want it gone now. A deleted file is made again the next time you play that
+video.
 
 **Keeping one.** The **Download** button under the player sends the video to the same job queue as
 Paste a Link, at full quality, with its cover and tags. It disappears for anything that cannot be

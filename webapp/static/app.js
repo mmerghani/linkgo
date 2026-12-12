@@ -720,7 +720,6 @@ const watchState = {
   active: false,
   mode: "video",
   autoplay: true,
-  history: [],
   loading: false,
   item: null,
   related: [],
@@ -841,11 +840,6 @@ const wVideo = $("w-player");
 const wAudio = $("w-audio");
 const wDownload = $("w-download");
 const wCopy = $("w-copy");
-const wNextButton = $("w-next-btn");
-const wPrevButton = $("w-prev");
-const wPlayButton = $("w-play");
-const wPlayShape = $("w-play-shape");
-const wClock = $("w-clock");
 const wChannel = $("w-channel");
 const wChannelSubs = $("w-subs");
 const wAvatar = $("w-avatar");
@@ -853,7 +847,15 @@ const wNextNow = $("w-next-now");
 const wShare = $("w-share");
 const wOpen = $("w-open");
 const wAutoplay = $("w-autoplay");
+const wAutoplayText = $("w-autoplay-text");
 const wBigPlay = $("w-bigplay");
+const wTempOpen = $("w-temp-open");
+const wTempCount = $("w-temp-count");
+const wTempPanel = $("w-temp-panel");
+const wTempClose = $("w-temp-close");
+const wTempNote = $("w-temp-note");
+const wTempList = $("w-temp-list");
+const wTempClear = $("w-temp-clear");
 const WATCH_AUTOPLAY_KEY = "linkgo.watch.autoplay";
 // What the tab shows when it opens again, so a reload comes back to the last
 // search instead of an empty page.
@@ -871,8 +873,8 @@ function readWatchAutoplay() {
 function paintWatchAutoplay() {
   const on = Boolean(watchState.autoplay);
   wAutoplay.setAttribute("aria-pressed", String(on));
-  wAutoplay.setAttribute("aria-label", on ? "Autoplay on" : "Autoplay off");
   wAutoplay.title = on ? "Autoplay on" : "Autoplay off";
+  wAutoplayText.textContent = on ? "Autoplay on" : "Autoplay off";
 }
 
 function setWatchAutoplay(on) {
@@ -924,8 +926,6 @@ function clearWatchStream() {
   });
   wWrapToken += 1;
   watchState.active = false;
-  paintWatchPlay();
-  paintWatchClock();
   paintSessionState();
 }
 
@@ -1070,6 +1070,165 @@ function paintWatchLast() {
   watchSay("Your last video. Press it to play again.");
 }
 
+/* The pictures Linkgo makes are temporary: they are safe to delete, and the
+   next play makes them again. This panel shows them and clears them now. */
+let wTempNames = [];
+let wTempItems = [];
+
+function watchFileSize(size) {
+  const n = Number(size) || 0;
+  if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(1)} GB`;
+  if (n >= 1024 ** 2) return `${Math.round(n / 1024 ** 2)} MB`;
+  if (n >= 1024) return `${Math.round(n / 1024)} KB`;
+  return `${n} bytes`;
+}
+
+function watchFileAge(at) {
+  const seconds = Math.max(0, Date.now() / 1000 - (Number(at) || 0));
+  if (seconds < 60) return "just now";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} h`;
+  const days = Math.floor(hours / 24);
+  return `${days} ${days === 1 ? "day" : "days"}`;
+}
+
+function watchTempRow(item) {
+  const row = document.createElement("li");
+  row.className = "w-temp-row";
+  const id = String(item.id || "");
+  if (/^[A-Za-z0-9_-]{11}$/.test(id)) {
+    const thumb = document.createElement("img");
+    thumb.className = "w-temp-thumb";
+    thumb.alt = "";
+    thumb.loading = "lazy";
+    thumb.width = 168;
+    thumb.height = 95;
+    thumb.src = `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
+    row.append(thumb);
+  } else {
+    const blank = document.createElement("span");
+    blank.className = "w-temp-thumb";
+    row.append(blank);
+  }
+  const body = document.createElement("span");
+  body.className = "w-temp-body";
+  const title = document.createElement("span");
+  title.className = "w-temp-title";
+  title.textContent = item.title || "YouTube video";
+  const meta = document.createElement("span");
+  meta.className = "w-temp-meta";
+  meta.textContent = [
+    item.height ? `${item.height}p` : "",
+    watchFileSize(item.size),
+    watchFileAge(item.at),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  body.append(title, meta);
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "w-temp-del";
+  remove.textContent = "Delete";
+  remove.setAttribute("aria-label", `Delete ${item.title || "this file"}`);
+  remove.addEventListener("click", () => {
+    if (watchTempPlaying(item) && !window.confirm("This picture is playing now. Delete it anyway?")) return;
+    deleteWatchTemp([String(item.name || "")], remove);
+  });
+  row.append(body, remove);
+  return row;
+}
+
+function watchTempPlaying(item) {
+  return Boolean(watchState.item && watchState.item.id && item.id === watchState.item.id);
+}
+
+function paintWatchTemp(data) {
+  const items = Array.isArray(data.items) ? data.items : [];
+  wTempItems = items;
+  wTempNames = items.map((item) => String(item.name || "")).filter(Boolean);
+  wTempCount.textContent = String(items.length);
+  wTempOpen.title = items.length
+    ? `${items.length} temporary ${items.length === 1 ? "file" : "files"} · ${watchFileSize(data.total)}`
+    : "No temporary files";
+  wTempList.innerHTML = "";
+  if (!items.length) {
+    wTempNote.textContent =
+      "No temporary files. Linkgo clears this folder by itself: nothing older than six hours stays.";
+    wTempClear.hidden = true;
+    return;
+  }
+  wTempNote.textContent =
+    `${items.length} ${items.length === 1 ? "file" : "files"} · ${watchFileSize(data.total)}, ` +
+    "in /tmp/linkgo-watch. Linkgo clears the folder by itself: nothing older than six hours stays, " +
+    "and only the newest twelve are kept. You can delete them now.";
+  items.forEach((item) => wTempList.append(watchTempRow(item)));
+  wTempClear.hidden = false;
+  wTempClear.textContent = `Delete all (${items.length})`;
+}
+
+async function loadWatchTemp(quiet = false) {
+  try {
+    const response = await fetch("/api/watch/temp");
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || "The folder could not be read.");
+    paintWatchTemp(data);
+  } catch (error) {
+    const message = error.message || "The folder could not be read.";
+    wTempNote.textContent = message;
+    if (!quiet) watchSay(message, true);
+  }
+}
+
+async function deleteWatchTemp(names, button) {
+  const list = names.filter(Boolean);
+  if (!list.length) return;
+  if (button) button.disabled = true;
+  try {
+    const response = await fetch("/api/watch/temp/delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ names: list }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || "The file could not be deleted.");
+    const removed = (data.removed || []).length;
+    await loadWatchTemp(true);
+    if (!removed) watchSay("That file was already gone.");
+    else watchSay(removed === 1 ? "Temporary file deleted." : `${removed} temporary files deleted.`);
+  } catch (error) {
+    watchSay(error.message || "The file could not be deleted.", true);
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+function openWatchTemp() {
+  wTempPanel.hidden = false;
+  wTempOpen.setAttribute("aria-expanded", "true");
+  loadWatchTemp();
+}
+
+function closeWatchTemp() {
+  wTempPanel.hidden = true;
+  wTempOpen.setAttribute("aria-expanded", "false");
+}
+
+wTempOpen.addEventListener("click", () => {
+  if (wTempPanel.hidden) openWatchTemp();
+  else closeWatchTemp();
+});
+wTempClose.addEventListener("click", closeWatchTemp);
+wTempClear.addEventListener("click", () => {
+  if (!wTempNames.length) return;
+  const count = wTempNames.length;
+  const playing = wTempItems.some(watchTempPlaying);
+  const extra = playing ? " The picture that is playing is in this list." : "";
+  if (!window.confirm(`Delete ${count} temporary ${count === 1 ? "file" : "files"}?${extra}`)) return;
+  deleteWatchTemp(wTempNames.slice(), wTempClear);
+});
+
 function watchSearch(query) {
   const text = (query || "").trim();
   if (!text) return;
@@ -1104,16 +1263,9 @@ function watchSearch(query) {
     .catch((error) => watchSay(error.message || "Search failed.", true));
 }
 
-async function watchOpen(id, options = {}) {
+async function watchOpen(id) {
   const token = ++wOpenToken;
-  // Where you came from, so Previous can go back the way the library's does.
-  const leaving = watchState.item ? watchState.item.id : "";
-  if (!options.back && leaving && leaving !== id) {
-    watchState.history.push(leaving);
-    if (watchState.history.length > 25) watchState.history.shift();
-  }
   watchState.loading = true;
-  paintWatchPrev();
   pauseWatch();
   wDownload.hidden = true;
   wWatch.hidden = false;
@@ -1122,7 +1274,6 @@ async function watchOpen(id, options = {}) {
     wWatch.scrollIntoView({ behavior: "smooth", block: "start" });
   }
   wNextList.innerHTML = "";
-  wNextButton.disabled = true;
   wTitle.textContent = "Loading…";
   wMeta.textContent = "";
   wDesc.textContent = "";
@@ -1172,17 +1323,14 @@ async function watchOpen(id, options = {}) {
     paintWatchSession(data);
     watchSay("");
     playWatch();
-    // Say why Next is grey, on the line the page already uses for answers.
+    // Say it on the line the page already uses for answers.
     if (!watchState.related.length && watchState.active) {
       watchSay("No suggestions for this video.");
     }
   } catch (error) {
     if (token === wOpenToken) watchSay(error.message || "That video could not be opened.", true);
   } finally {
-    if (token === wOpenToken) {
-      watchState.loading = false;
-      paintWatchPrev();
-    }
+    if (token === wOpenToken) watchState.loading = false;
   }
 }
 
@@ -1226,7 +1374,6 @@ function pointWatchAt(id) {
 function openWatchStream(id) {
   const { element } = pointWatchAt(id);
   watchState.active = true;
-  wPlayButton.disabled = false;
   element.play().then(() => showWatchPlay(false)).catch(() => showWatchPlay(true));
   paintSessionState();
 }
@@ -1238,7 +1385,6 @@ function playWatch() {
   if (audioOnly ? !item.audio : !item.video) {
     clearWatchStream();
     showWatchPlay(false);
-    wPlayButton.disabled = true;
     watchSay(
       item.live
         ? "A live stream cannot be played or kept here."
@@ -1254,14 +1400,10 @@ function playWatch() {
   // it quiet: the tab that is open now is not the player, and the video waits
   // for the next press of Play after you come back to Watch.
   if (!watchIsOpen()) {
-    wPlayButton.disabled = false;
     watchState.active = false;
-    paintWatchPlay();
-    paintWatchClock();
     paintSessionState();
     return;
   }
-  wPlayButton.disabled = false;
   if (!audioOnly && (restarted || element.readyState < 2)) {
     watchSay("Preparing the picture — a few seconds the first time.");
   }
@@ -1269,8 +1411,6 @@ function playWatch() {
   if (restarted || element.paused) {
     element.play().then(() => showWatchPlay(false)).catch(() => showWatchPlay(true));
   }
-  paintWatchPlay();
-  paintWatchClock();
   paintSessionState();
 }
 
@@ -1313,16 +1453,6 @@ function renderWatchNext(items) {
   watchState.related = items.slice();
   wNextList.innerHTML = "";
   items.forEach((item) => wNextList.append(watchRow(item, (pick) => watchOpen(pick.id))));
-  // The button is the same jump the end of a video makes, so it waits for the
-  // list to arrive and goes quiet on a video that has no suggestions.
-  // The same words for the pointer and for a screen reader, because a phone
-  // shows no tooltip and a disabled button cannot be tapped for an answer.
-  const sentence = items.length
-    ? `Play “${items[0].title || "the next video"}” now`
-    : "No suggestions for this video";
-  wNextButton.disabled = !items.length;
-  wNextButton.title = items.length ? sentence : "No suggestions for this video";
-  wNextButton.setAttribute("aria-label", items.length ? `Next video: ${items[0].title || ""}` : `Next: ${sentence}`);
   // YouTube names what follows at the top of the list; so does this.
   wNextNow.hidden = !items.length;
   wNextNow.textContent = items.length ? `Next: ${items[0].title || "the next video"}` : "";
@@ -1490,9 +1620,6 @@ async function shareWatch() {
 
 wDownload.addEventListener("click", watchDownload);
 wCopy.addEventListener("click", copyWatchLink);
-// A tap is a choice: Next always moves on and plays, whatever Autoplay says.
-// The switch only rules the quiet end of a video.
-wNextButton.addEventListener("click", () => watchAdvance(false));
 wShare.addEventListener("click", shareWatch);
 wAutoplay.addEventListener("click", () => setWatchAutoplay(!watchState.autoplay));
 wBigPlay.addEventListener("click", () => {
@@ -1549,6 +1676,10 @@ wAudio.addEventListener("play", () => {
   paintSessionState();
 });
 
+// The browser's own pause must reach the lock screen too: the transport under
+// the picture is gone, so its pause button is the one people press.
+[wVideo, wAudio].forEach((element) => element.addEventListener("pause", paintSessionState));
+
 /* The same trick the library player uses: the sound loops, so iOS never closes
    the audio session, and the jump back to 0:00 is the end of the video. */
 wAudio.loop = true;
@@ -1565,55 +1696,6 @@ wAudio.addEventListener("timeupdate", () => {
 });
 wAudio.addEventListener("loadedmetadata", () => {
   wLastTime = 0;
-});
-
-/* The transport under the picture is the library's own: same round buttons,
-   same icons. It follows whichever element is sounding. */
-function paintWatchPlay() {
-  const playing = watchState.active && !watchPlayer().paused;
-  wPlayShape.setAttribute("d", playing ? PAUSE_ICON : PLAY_ICON);
-  wPlayButton.setAttribute("aria-label", playing ? "Pause" : "Play");
-  wPlayButton.title = playing ? "Pause" : "Play";
-}
-
-function paintWatchClock() {
-  const element = watchPlayer();
-  const total = Number.isFinite(element.duration) ? element.duration : 0;
-  wClock.textContent = `${clockText(element.currentTime || 0)} / ${clockText(total)}`;
-}
-
-[wVideo, wAudio].forEach((element) => {
-  element.addEventListener("timeupdate", paintWatchClock);
-  element.addEventListener("loadedmetadata", paintWatchClock);
-  element.addEventListener("durationchange", paintWatchClock);
-  element.addEventListener("play", paintWatchPlay);
-  element.addEventListener("pause", paintWatchPlay);
-  element.addEventListener("emptied", () => {
-    paintWatchPlay();
-    paintWatchClock();
-  });
-});
-
-wPlayButton.addEventListener("click", () => {
-  if (!watchState.item) return;
-  const element = watchPlayer();
-  if (element.paused) {
-    element.play().then(() => showWatchPlay(false)).catch(() => showWatchPlay(true));
-  } else {
-    element.pause();
-  }
-});
-
-/* Previous waits while a video is loading, so two quick taps cannot skip one
-   of the videos you came from. */
-function paintWatchPrev() {
-  wPrevButton.disabled = watchState.loading || !watchState.history.length;
-}
-
-wPrevButton.addEventListener("click", () => {
-  if (watchState.loading) return;
-  const back = watchState.history.pop();
-  if (back) watchOpen(back, { back: true });
 });
 
 // The tab opens on the last search, or on the last video when there is none.
@@ -3183,6 +3265,7 @@ function showSurface(name) {
     if (watchState.item) watchState.active = true;
     else pauseWatch();
     wQuery.focus({ preventScroll: true });
+    loadWatchTemp(true); // the count by the button; silent when the folder cannot be read
   } else {
     $("links").focus({ preventScroll: true });
   }

@@ -90,7 +90,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "121"
+UI_VERSION = "124"
 
 
 # --------------------------------------------------------------------------- #
@@ -4303,6 +4303,51 @@ def watch_item(id: str) -> dict:
 
 WATCH_DIR = Path("/tmp/linkgo-watch")
 WATCH_DISK_LIMIT = 1500 * 1024 * 1024
+# A small note beside the pictures, so the panel can name them after a restart.
+WATCH_INDEX = WATCH_DIR / "index.json"
+WATCH_INDEX_GUARD = threading.Lock()
+WATCH_TEMP_RE = re.compile(r"^[A-Za-z0-9_-]{11}-(?:480|720)\.mp4$")
+
+
+def _watch_titles() -> dict:
+    """The saved names of the prepared pictures; an empty map when none."""
+    try:
+        data = json.loads(WATCH_INDEX.read_text("utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _watch_titles_write(titles: dict) -> None:
+    try:
+        WATCH_DIR.mkdir(parents=True, exist_ok=True)
+        spare = WATCH_INDEX.with_suffix(".tmp")
+        spare.write_text(json.dumps(titles), "utf-8")
+        spare.replace(WATCH_INDEX)
+    except OSError:
+        pass
+
+
+def _watch_title_save(stem: str, title: str) -> None:
+    with WATCH_INDEX_GUARD:
+        titles = _watch_titles()
+        titles[stem] = str(title or "")[:300]
+        _watch_titles_write(titles)
+
+
+def _watch_oembed_title(vid: str) -> str:
+    """The name YouTube gives a public video, without yt-dlp or a download."""
+    target = urllib.parse.quote(f"https://www.youtube.com/watch?v={vid}", safe="")
+    request = urllib.request.Request(
+        f"https://www.youtube.com/oembed?format=json&url={target}",
+        headers={"User-Agent": WATCH_UA},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=3) as response:
+            data = json.loads(response.read(200_000).decode("utf-8", "replace"))
+    except (OSError, ValueError, http.client.HTTPException):
+        return ""
+    return str(data.get("title") or "")[:300]
 
 
 def _watch_sweep() -> None:
@@ -4328,7 +4373,7 @@ def _watch_sweep() -> None:
         try:
             size = item.stat().st_size
             if (
-                index > 12
+                index > 11
                 or now - item.stat().st_mtime > 6 * 60 * 60
                 or total + size > WATCH_DISK_LIMIT
             ):
@@ -4337,6 +4382,16 @@ def _watch_sweep() -> None:
             total += size
         except OSError:
             continue
+    # Forget the names of the pictures that are gone.
+    try:
+        alive = {path.stem for path in WATCH_DIR.glob("*.mp4")}
+    except OSError:
+        alive = set()
+    with WATCH_INDEX_GUARD:
+        titles = _watch_titles()
+        kept = {stem: title for stem, title in titles.items() if stem in alive}
+        if kept != titles:
+            _watch_titles_write(kept)
 
 
 WATCH_LOCKS: dict = {}
@@ -4395,7 +4450,9 @@ def _watch_file(vid: str, height: str = "auto") -> Path:
         if _watch_ready(target):  # another request finished it while this one waited
             return target
         _watch_sweep()
-        return _watch_merge(vid, tall, target)
+        done = _watch_merge(vid, tall, target)
+        _watch_title_save(target.stem, str(info.get("title") or ""))
+        return done
 
 
 def _watch_merge(vid: str, tall: int, target: Path) -> Path:
@@ -4430,6 +4487,97 @@ def _watch_merge(vid: str, tall: int, target: Path) -> Path:
 def watch_file(id: str, request: Request, height: str = "auto") -> Response:
     """The picture with its sound, as a file the player can seek in."""
     return _file_response(_watch_file(watch_id(id), height), request)
+
+
+class WatchTempDelete(BaseModel):
+    names: List[str] = []
+
+
+@app.get("/api/watch/temp")
+def watch_temp() -> dict:
+    """The temporary pictures on the disk, newest first."""
+    _watch_sweep()
+    titles = _watch_titles()
+    found = []
+    try:
+        for path in WATCH_DIR.glob("*.mp4"):
+            try:
+                found.append((path.stat().st_mtime, path))
+            except OSError:
+                continue
+    except OSError:
+        found = []
+    found.sort(key=lambda pair: pair[0], reverse=True)
+    items = []
+    for _, path in found:
+        if not WATCH_TEMP_RE.match(path.name):
+            continue
+        vid, tall = path.stem.rsplit("-", 1)
+        try:
+            stat = path.stat()
+        except OSError:
+            continue
+        title = str(titles.get(path.stem) or "")
+        if not title:
+            kept = WATCH_CACHE.get(vid) or {}
+            title = str((kept.get("data") or {}).get("title") or "")
+        items.append(
+            {
+                "name": path.name,
+                "id": vid,
+                "height": int(tall),
+                "size": stat.st_size,
+                "at": int(stat.st_mtime),
+                "title": title,
+            }
+        )
+    # Pictures made before this list existed have no saved name. YouTube's own
+    # oEmbed answers with one, so the list reads like a list of videos.
+    missing = []
+    for item in items:
+        if not item["title"] and item["id"] not in missing:
+            missing.append(item["id"])
+    guessed: dict = {}
+    if missing:
+        with ThreadPoolExecutor(max_workers=min(8, len(missing))) as pool:
+            for vid, title in zip(missing, pool.map(_watch_oembed_title, missing)):
+                if title:
+                    guessed[vid] = title
+        for item in items:
+            if not item["title"]:
+                item["title"] = guessed.get(item["id"], "")
+    with WATCH_INDEX_GUARD:
+        current = _watch_titles()
+        changed = False
+        for item in items:
+            key = Path(item["name"]).stem
+            if item["title"] and current.get(key) != item["title"]:
+                current[key] = item["title"]
+                changed = True
+        if changed:
+            _watch_titles_write(current)
+    return {"items": items, "total": sum(item["size"] for item in items)}
+
+
+@app.post("/api/watch/temp/delete")
+def watch_temp_delete(payload: WatchTempDelete) -> dict:
+    """Delete the named temporary pictures. None of them is a kept file."""
+    removed: List[str] = []
+    with WATCH_INDEX_GUARD:
+        titles = _watch_titles()
+        for name in payload.names:
+            base = Path(str(name)).name
+            if base != name or not WATCH_TEMP_RE.match(base):
+                continue
+            try:
+                (WATCH_DIR / base).unlink()
+            except (OSError, ValueError):
+                continue
+            removed.append(base)
+            titles.pop(Path(base).stem, None)
+        if removed:
+            _watch_titles_write(titles)
+    return {"removed": removed}
 
 
 @app.get("/api/watch/stream")
