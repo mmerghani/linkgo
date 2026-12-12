@@ -37,8 +37,9 @@
 </header>
 
 <main id="main">
-  <div class="surface-tabs" role="tablist" aria-label="Paste a link, record a tab, play a channel, or see saved pictures">
+  <div class="surface-tabs" role="tablist" aria-label="Paste a link, watch YouTube, record a tab, play a channel, or see saved pictures">
     <button class="surface-tab is-on" id="surface-paste-tab" type="button" role="tab" aria-selected="true" aria-controls="paste-surface" data-surface="paste">Paste a Link</button>
+    <button class="surface-tab" id="surface-watch-tab" type="button" role="tab" aria-selected="false" aria-controls="watch-surface" data-surface="watch">Watch</button>
     <button class="surface-tab" id="surface-record-tab" type="button" role="tab" aria-selected="false" aria-controls="recorder" data-surface="record">Record a Tab</button>
     <button class="surface-tab" id="surface-channels-tab" type="button" role="tab" aria-selected="false" aria-controls="channels-surface" data-surface="channels">Channels</button>
     <button class="surface-tab" id="surface-images-tab" type="button" role="tab" aria-selected="false" aria-controls="images-surface" data-surface="images">Images<span class="surface-count" id="images-count"></span></button>
@@ -132,6 +133,41 @@
     <div class="imports-actions">
       <button class="pl-new-save" id="playnext-clear" type="button">Clear queue</button>
     </div>
+  </section>
+
+  <section class="watch" id="watch-surface" role="tabpanel" aria-labelledby="surface-watch-tab" hidden>
+    <form class="w-search" id="w-form" role="search">
+      <input class="w-input" id="w-query" type="search" name="q" autocomplete="off" spellcheck="false" placeholder="Search YouTube, or paste a video link" aria-label="Search YouTube">
+      <button class="primary w-go" id="w-go" type="submit">Search</button>
+    </form>
+    <p class="w-status" id="w-status" role="status" aria-live="polite"></p>
+
+    <div class="w-watch" id="w-watch" hidden>
+      <div class="w-main">
+      <div class="w-stage" id="w-stage">
+        <video class="w-video" id="w-player" playsinline controls preload="none" aria-label="Video"></video>
+        <audio class="w-audio" id="w-audio" controls preload="none" aria-label="Sound" hidden></audio>
+      </div>
+      <div class="w-info">
+        <h2 class="w-title" id="w-title"></h2>
+        <p class="w-meta" id="w-meta"></p>
+        <div class="w-actions">
+          <span class="w-modes" role="radiogroup" aria-label="Play as">
+            <button class="w-mode is-on" type="button" role="radio" aria-checked="true" data-w-mode="video">Video</button>
+            <button class="w-mode" type="button" role="radio" aria-checked="false" data-w-mode="audio">Audio only</button>
+          </span>
+          <span class="w-note" id="w-note">Audio only keeps playing when the phone locks. The picture is 480p.</span>
+        </div>
+        <p class="w-desc" id="w-desc"></p>
+      </div>
+      </div>
+      <aside class="w-next" aria-label="Suggested videos">
+        <h3 class="w-next-head">Up next</h3>
+        <ul class="w-next-list" id="w-next"></ul>
+      </aside>
+    </div>
+
+    <ul class="w-results" id="w-results"></ul>
   </section>
 
   <section class="intake" id="recorder" role="tabpanel" aria-labelledby="surface-record-tab" hidden>

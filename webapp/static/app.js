@@ -713,7 +713,12 @@ function hookAnalyser(element) {
   if (audioContext.state === "suspended") audioContext.resume();
 }
 
+/* Watch has a player of its own. While that one is sounding, the transport and
+   the lock screen follow it, so every action below keeps working unchanged. */
+const watchState = { active: false, mode: "video", item: null, related: [] };
+
 function currentMedia() {
+  if (watchState.active) return watchPlayer();
   if (!state.playing) return null;
   return state.playing.kind === "video" ? videoEl : audioEl;
 }
@@ -784,10 +789,15 @@ if ("mediaSession" in navigator) {
     if (media) media.pause();
   });
   offerAction("previoustrack", () => {
+    if (watchState.active) return;
     if (state.playing && state.playing.streaming) stepChannel(-1);
     else previousTrack();
   });
   offerAction("nexttrack", () => {
+    if (watchState.active) {
+      watchNext();
+      return;
+    }
     if (state.playing && state.playing.streaming) stepChannel(1);
     else nextTrack();
   });
@@ -799,6 +809,320 @@ if ("mediaSession" in navigator) {
   offerAction("seekbackward", (details) => nudgeMedia(-((details && details.seekOffset) || 10)));
   offerAction("seekforward", (details) => nudgeMedia((details && details.seekOffset) || 10));
 }
+
+/* -------------------------------------------------------------------- watch */
+/* YouTube in the page, without downloading: the server resolves the stream and
+   relays the bytes, so this is an ordinary media element — the lock screen, the
+   suggested list and the audio-only mode all follow from that. */
+
+const wForm = $("w-form");
+const wQuery = $("w-query");
+const wStatus = $("w-status");
+const wWatch = $("w-watch");
+const wResults = $("w-results");
+const wNextList = $("w-next");
+const wTitle = $("w-title");
+const wMeta = $("w-meta");
+const wDesc = $("w-desc");
+const wVideo = $("w-player");
+const wAudio = $("w-audio");
+
+let wLastTime = 0;
+let wWrapToken = 0;
+let wWrapHandled = -1;
+let wOpenToken = 0;
+
+function watchPlayer() {
+  return watchState.mode === "audio" ? wAudio : wVideo;
+}
+
+function pauseWatch() {
+  wVideo.pause();
+  wAudio.pause();
+}
+
+function watchSay(text, isError = false) {
+  wStatus.textContent = text;
+  wStatus.classList.toggle("is-error", Boolean(isError));
+}
+
+function watchDuration(seconds) {
+  const total = Math.round(Number(seconds) || 0);
+  if (!total) return "";
+  const pad = (value) => String(value).padStart(2, "0");
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const rest = total % 60;
+  return hours ? `${hours}:${pad(minutes)}:${pad(rest)}` : `${minutes}:${pad(rest)}`;
+}
+
+function watchViews(count) {
+  const value = Number(count) || 0;
+  if (!value) return "";
+  if (value >= 1e9) return `${(value / 1e9).toFixed(1)}B views`;
+  if (value >= 1e6) return `${(value / 1e6).toFixed(1)}M views`;
+  if (value >= 1e3) return `${Math.round(value / 1e3)}K views`;
+  return `${value} views`;
+}
+
+function watchRow(item, onPick) {
+  const row = document.createElement("li");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "w-row";
+
+  const thumb = document.createElement("img");
+  thumb.className = "w-thumb";
+  thumb.loading = "lazy";
+  thumb.alt = "";
+  thumb.width = 168;
+  thumb.height = 95;
+  thumb.src = `https://i.ytimg.com/vi/${item.id}/mqdefault.jpg`;
+
+  const body = document.createElement("span");
+  body.className = "w-row-body";
+  const title = document.createElement("span");
+  title.className = "w-row-title";
+  title.textContent = item.title || "Untitled";
+  const meta = document.createElement("span");
+  meta.className = "w-row-meta";
+  meta.textContent = [item.channel, watchViews(item.views), watchDuration(item.duration)]
+    .filter(Boolean)
+    .join(" · ");
+  body.append(title, meta);
+  button.append(thumb, body);
+  button.addEventListener("click", () => onPick(item));
+  row.append(button);
+  return row;
+}
+
+function watchSearch(query) {
+  const text = (query || "").trim();
+  if (!text) return;
+  if (/(?:youtu\.be\/|youtube\.com\/)/i.test(text)) {
+    watchOpen(text);
+    return;
+  }
+  pauseWatch();
+  watchState.active = false;
+  watchState.item = null;
+  wWatch.hidden = true;
+  wResults.hidden = false;
+  wResults.innerHTML = "";
+  watchSay("Searching…");
+  fetch(`/api/watch/search?q=${encodeURIComponent(text)}`)
+    .then(async (response) => {
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || "Search failed.");
+      return data;
+    })
+    .then((data) => {
+      const items = data.items || [];
+      if (!items.length) {
+        watchSay("Nothing came back for that search.");
+        return;
+      }
+      watchSay(`${items.length} videos`);
+      items.forEach((item) => wResults.append(watchRow(item, (pick) => watchOpen(pick.id))));
+    })
+    .catch((error) => watchSay(error.message || "Search failed.", true));
+}
+
+async function watchOpen(id) {
+  const token = ++wOpenToken;
+  pauseWatch();
+  wWatch.hidden = false;
+  wResults.hidden = true;
+  if (wWatch.getBoundingClientRect().top < 0) {
+    wWatch.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  wNextList.innerHTML = "";
+  wTitle.textContent = "Loading…";
+  wMeta.textContent = "";
+  wDesc.textContent = "";
+  watchSay("Getting the stream from YouTube…");
+  audioEl.pause();
+  videoEl.pause();
+  try {
+    const response = await fetch(`/api/watch/item?id=${encodeURIComponent(id)}`);
+    const data = await response.json().catch(() => ({}));
+    if (token !== wOpenToken) return;
+    if (!response.ok) throw new Error(data.detail || "That video could not be opened.");
+    watchState.item = data;
+    wTitle.textContent = data.title || "YouTube";
+    let when = null;
+    if (data.date && data.date.length === 8) {
+      when = new Date(`${data.date.slice(0, 4)}-${data.date.slice(4, 6)}-${data.date.slice(6, 8)}`);
+      if (Number.isNaN(when.getTime())) when = null;
+    }
+    wMeta.textContent = [
+      data.channel,
+      watchViews(data.views),
+      when ? when.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    wDesc.textContent = data.description || "";
+    renderWatchNext(data.related || []);
+    paintWatchSession(data);
+    watchSay("");
+    playWatch();
+  } catch (error) {
+    if (token === wOpenToken) watchSay(error.message || "That video could not be opened.", true);
+  }
+}
+
+function playWatch() {
+  const item = watchState.item;
+  if (!item) return;
+  const audioOnly = watchState.mode === "audio";
+  if (audioOnly ? !item.audio : !item.video) {
+    watchSay(
+      item.live
+        ? "A live stream cannot be played here. Try Audio only."
+        : "That video has no stream Linkgo can play.",
+      true
+    );
+    return;
+  }
+  audioEl.pause();
+  videoEl.pause();
+  const element = watchPlayer();
+  const other = audioOnly ? wVideo : wAudio;
+  other.pause();
+  other.removeAttribute("src");
+  other.load();
+  wVideo.hidden = audioOnly;
+  wAudio.hidden = !audioOnly;
+  element.src = audioOnly
+    ? `/api/watch/stream?id=${encodeURIComponent(item.id)}&kind=audio`
+    : `/api/watch/file?id=${encodeURIComponent(item.id)}`;
+  if (!audioOnly) watchSay("Preparing the picture — a few seconds the first time.");
+  wLastTime = 0;
+  wWrapHandled = -1;
+  wWrapToken += 1;
+  watchState.active = true;
+  element.play().catch(() => {
+    watchSay("Press play to start it.");
+  });
+  paintSessionState();
+}
+
+function setWatchMode(mode) {
+  const next = mode === "audio" ? "audio" : "video";
+  if (next === watchState.mode) return;
+  const was = watchPlayer();
+  const at = Number.isFinite(was.currentTime) ? was.currentTime : 0;
+  const wasPlaying = watchState.active && !was.paused;
+  watchState.mode = next;
+  document.querySelectorAll("[data-w-mode]").forEach((button) => {
+    const on = button.dataset.wMode === next;
+    button.classList.toggle("is-on", on);
+    button.setAttribute("aria-checked", String(on));
+  });
+  if (!watchState.item || !watchState.active) return;
+  playWatch();
+  const now = watchPlayer();
+  if (at > 0.5) {
+    const restore = () => {
+      try {
+        now.currentTime = at;
+      } catch (err) {
+        /* the new stream is not seekable yet */
+      }
+    };
+    if (now.readyState >= 1) restore();
+    else now.addEventListener("loadedmetadata", restore, { once: true });
+  }
+  if (!wasPlaying) now.pause();
+}
+
+function renderWatchNext(items) {
+  watchState.related = items.slice();
+  wNextList.innerHTML = "";
+  items.forEach((item) => wNextList.append(watchRow(item, (pick) => watchOpen(pick.id))));
+}
+
+function watchNext() {
+  const queue = watchState.related || [];
+  if (!queue.length) return;
+  watchOpen(queue[0].id);
+}
+
+function paintWatchSession(item) {
+  if (!("mediaSession" in navigator)) return;
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: item.title || "YouTube",
+      artist: item.channel || "",
+      album: "YouTube",
+      artwork: [
+        {
+          src: `https://i.ytimg.com/vi/${item.id}/hqdefault.jpg`,
+          sizes: "480x360",
+          type: "image/jpeg",
+        },
+      ],
+    });
+  } catch (err) {
+    /* an older browser keeps its own panel */
+  }
+}
+
+wForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  watchSearch(wQuery.value);
+});
+
+document.querySelectorAll("[data-w-mode]").forEach((button) => {
+  button.addEventListener("click", () => setWatchMode(button.dataset.wMode));
+});
+
+wVideo.addEventListener("ended", () => {
+  // A locked phone or another tab must not set the Mac merging the next picture.
+  if (!watchState.item || document.hidden) return;
+  watchNext();
+});
+
+wVideo.addEventListener("loadeddata", () => {
+  if (watchState.active) watchSay("");
+});
+
+wVideo.addEventListener("error", () => {
+  if (watchState.active) watchSay("That picture could not be played.", true);
+});
+
+/* Coming back to the tab and pressing play on the element itself must hand the
+   transport and the lock screen back to the watch player, not leave them stale. */
+wVideo.addEventListener("play", () => {
+  watchState.active = true;
+  if (!wAudio.paused) wAudio.pause();
+  paintSessionState();
+});
+
+wAudio.addEventListener("play", () => {
+  watchState.active = true;
+  if (!wVideo.paused) wVideo.pause();
+  paintSessionState();
+});
+
+/* The same trick the library player uses: the sound loops, so iOS never closes
+   the audio session, and the jump back to 0:00 is the end of the video. */
+wAudio.loop = true;
+wAudio.addEventListener("timeupdate", () => {
+  const span = wAudio.duration || 0;
+  if (span > 1 && !wAudio.paused && wLastTime > span - 1.2 && wAudio.currentTime < 1.2) {
+    if (wWrapHandled !== wWrapToken) {
+      wWrapHandled = wWrapToken;
+      watchNext();
+    }
+    return;
+  }
+  wLastTime = wAudio.currentTime;
+});
+wAudio.addEventListener("loadedmetadata", () => {
+  wLastTime = 0;
+});
 
 function setTransport(playing) {
   playShape.setAttribute("d", playing ? PAUSE_ICON : PLAY_ICON);
@@ -825,6 +1149,8 @@ function paintRowPlayState() {
 
 function startItem(item, autoplay = true, remember = true) {
   stopStream();
+  pauseWatch();
+  watchState.active = false;
   const media = item.kind === "video" ? videoEl : audioEl;
   const other = item.kind === "video" ? audioEl : videoEl;
   other.pause();
@@ -2307,6 +2633,7 @@ const captureConstraints = {
 const pasteSection = $("paste-surface");
 const pasteTagline = $("paste-tagline");
 const imagesSurface = $("images-surface");
+const watchSection = $("watch-surface");
 const surfaceTabs = Array.from(document.querySelectorAll("[data-surface]"));
 
 // Where the page stood when the Channels tab was opened. That tab locks the page
@@ -2315,7 +2642,7 @@ const surfaceTabs = Array.from(document.querySelectorAll("[data-surface]"));
 let channelsReturnScroll = 0;
 
 function showSurface(name) {
-  const target = ["record", "channels", "images"].includes(name) ? name : "paste";
+  const target = ["record", "channels", "images", "watch"].includes(name) ? name : "paste";
   if (target !== "record" && activeRecorder && activeRecorder.state === "recording") {
     recordStatus.textContent = "Stop the recording before leaving this tab.";
     return;
@@ -2325,6 +2652,7 @@ function showSurface(name) {
   recorderSection.hidden = target !== "record";
   channelsSurface.hidden = target !== "channels";
   imagesSurface.hidden = target !== "images";
+  watchSection.hidden = target !== "watch";
   // The Channels tab is its own room: the library, the panels that belong to it
   // and the masthead buttons that act on it leave the page while it is open,
   // and come back exactly as they were on the other two tabs. Nothing here
@@ -2335,6 +2663,7 @@ function showSurface(name) {
   // The Images tab is about pictures only: the library and its panels leave the
   // page while it is open, exactly as they do on the Channels tab.
   document.body.classList.toggle("images-mode", target === "images");
+  document.body.classList.toggle("watch-mode", target === "watch");
   surfaceTabs.forEach((tab) => {
     const on = tab.dataset.surface === target;
     tab.classList.toggle("is-on", on);
@@ -2348,6 +2677,12 @@ function showSurface(name) {
     channelsUrl.focus({ preventScroll: true });
   } else if (target === "images") {
     loadImages();
+  } else if (target === "watch") {
+    // The picture stays loaded while the tab is away; it owns the session again
+    // as soon as this tab is back, so the transport and lock screen agree.
+    if (watchState.item) watchState.active = true;
+    else pauseWatch();
+    wQuery.focus({ preventScroll: true });
   } else {
     $("links").focus({ preventScroll: true });
   }
@@ -2359,7 +2694,14 @@ function showSurface(name) {
 }
 
 surfaceTabs.forEach((tab) => {
-  tab.addEventListener("click", () => showSurface(tab.dataset.surface));
+  tab.addEventListener("click", () => {
+    // The picture would keep playing with no controls once this tab is gone.
+    if (tab.dataset.surface !== "watch") {
+      pauseWatch();
+      watchState.active = false;
+    }
+    showSurface(tab.dataset.surface);
+  });
 });
 
 async function startRecording() {

@@ -90,7 +90,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "110"
+UI_VERSION = "111"
 
 
 # --------------------------------------------------------------------------- #
@@ -3768,11 +3768,8 @@ def lyrics(path: str, refresh: bool = False) -> dict:
     return result
 
 
-@app.get("/api/stream")
-def stream(path: str, request: Request):
-    target = safe_path(path)
-    if target == MUSIC_ROOT:
-        raise HTTPException(status_code=400, detail="Pick a file to play.")
+def _file_response(target: Path, request: Request) -> Response:
+    """The bytes of a file, with the range handling that lets a phone seek."""
     total = target.stat().st_size
     media_type = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
     header = request.headers.get("range")
@@ -3817,6 +3814,14 @@ def stream(path: str, request: Request):
             )
 
     return FileResponse(target, media_type=media_type, headers={"Accept-Ranges": "bytes"})
+
+
+@app.get("/api/stream")
+def stream(path: str, request: Request) -> Response:
+    target = safe_path(path)
+    if target == MUSIC_ROOT:
+        raise HTTPException(status_code=400, detail="Pick a file to play.")
+    return _file_response(target, request)
 
 
 @app.get("/api/cover")
@@ -4032,6 +4037,376 @@ def shutdown() -> dict:
 
     threading.Thread(target=stop, daemon=True).start()
     return {"ok": True}
+
+
+# ------------------------------------------------------------------ watch
+#
+# YouTube inside Linkgo without saving anything. yt-dlp reads the video on this
+# Mac and hands back a signed media address; the page asks this server for the
+# bytes, so the phone receives an ordinary stream from one origin, range
+# requests and all. The addresses expire after a few hours, so they are kept
+# here for a while and resolved again when they go stale.
+
+WATCH_CACHE: dict = {}
+WATCH_CACHE_TTL = 3 * 60 * 60
+WATCH_UA = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 "
+    "(KHTML, like Gecko) Version/17.6 Safari/605.1.15"
+)
+WATCH_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
+WATCH_LINK_RE = re.compile(
+    r"(?:youtu\.be/|youtube\.com/(?:watch\?(?:[^\s#]*&)?v=|shorts/|embed/|live/))"
+    r"([A-Za-z0-9_-]{11})"
+)
+
+
+def watch_id(value: str) -> str:
+    """The eleven-character id of a video, from an id or any YouTube address."""
+    text = (value or "").strip()
+    if WATCH_ID_RE.match(text):
+        return text
+    hit = WATCH_LINK_RE.search(text)
+    if hit:
+        return hit.group(1)
+    raise HTTPException(status_code=400, detail="That is not a YouTube video.")
+
+
+def _ytdlp_json(args: List[str], timeout: int = 90) -> dict:
+    """yt-dlp as a source of facts: one JSON document for the arguments."""
+    command = _tool("yt-dlp") + [
+        "--no-warnings",
+        "--no-playlist",
+        "--ignore-errors",
+        "-J",
+    ] + args
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        raise HTTPException(status_code=504, detail="YouTube did not answer in time.") from exc
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"yt-dlp could not start: {exc}") from exc
+    if done.returncode != 0 or not (done.stdout or "").strip():
+        lines = [line for line in (done.stderr or "").splitlines() if line.strip()]
+        reason = lines[-1].replace("ERROR: ", "") if lines else "it gave no answer"
+        raise HTTPException(status_code=502, detail=f"YouTube could not be read: {reason}")
+    try:
+        return json.loads(done.stdout)
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="yt-dlp sent something unreadable.") from exc
+
+
+def _watch_shape(entry: dict) -> dict:
+    """One row of a search or a suggestion list."""
+    return {
+        "id": str(entry.get("id") or ""),
+        "title": entry.get("title") or "",
+        "channel": entry.get("uploader") or entry.get("channel") or "",
+        "duration": entry.get("duration"),
+        "views": entry.get("view_count"),
+    }
+
+
+def _watch_streams(info: dict) -> dict:
+    """The two streams this page can play: sound alone, and sound with picture."""
+    formats = [f for f in (info.get("formats") or []) if f.get("url")]
+    sound = [
+        f
+        for f in formats
+        if f.get("vcodec") in (None, "none") and f.get("acodec") not in (None, "none")
+    ]
+    sound.sort(
+        key=lambda f: (f.get("ext") == "m4a", f.get("abr") or f.get("tbr") or 0),
+        reverse=True,
+    )
+    # A file that already carries both tracks needs no merging, so it plays the
+    # moment it is asked for — and 720p is the top of what YouTube serves that way.
+    picture = [
+        f
+        for f in formats
+        if f.get("vcodec") not in (None, "none")
+        and f.get("acodec") not in (None, "none")
+        and f.get("ext") == "mp4"
+        and (f.get("height") or 0) <= 720
+    ]
+    picture.sort(key=lambda f: f.get("height") or 0, reverse=True)
+    return {
+        "audio": bool(sound),
+        # A live stream has no end, so it cannot be merged into a file.
+        "video": bool(picture) or not info.get("is_live"),
+        "height": picture[0].get("height") if picture else None,
+        "_urls": {
+            "audio": sound[0]["url"] if sound else None,
+            "video": picture[0]["url"] if picture else None,
+        },
+    }
+
+
+def _watch_info(vid: str, fresh: bool = False) -> dict:
+    """Facts and stream addresses for one video, kept for a few hours."""
+    now = time.time()
+    kept = WATCH_CACHE.get(vid)
+    if kept and not fresh and now - kept["at"] < WATCH_CACHE_TTL:
+        return kept["data"]
+
+    info = _ytdlp_json([f"https://www.youtube.com/watch?v={vid}"])
+    streams = _watch_streams(info)
+    urls = streams.pop("_urls")
+    data = {
+        "id": vid,
+        "title": info.get("title") or "YouTube",
+        "channel": info.get("uploader") or info.get("channel") or "",
+        "duration": info.get("duration"),
+        "views": info.get("view_count"),
+        "date": info.get("upload_date") or "",
+        "description": (info.get("description") or "").strip()[:1200],
+        "related": [],
+        "live": bool(info.get("is_live")),
+        "urls": urls,
+        **streams,
+    }
+    WATCH_CACHE[vid] = {"at": now, "data": data}
+    return data
+
+
+def _watch_text(block) -> str:
+    """The words of a YouTube text block, whichever shape it arrives in."""
+    if not isinstance(block, dict):
+        return ""
+    if block.get("simpleText"):
+        return str(block["simpleText"])
+    return "".join(
+        str(run.get("text") or "")
+        for run in (block.get("runs") or [])
+        if isinstance(run, dict)
+    )
+
+
+def _watch_nodes(node):
+    """Every dictionary under this branch of the page's data."""
+    if isinstance(node, dict):
+        yield node
+        for value in node.values():
+            yield from _watch_nodes(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _watch_nodes(value)
+
+
+def _watch_seconds(text: str):
+    parts = [part for part in (text or "").split(":") if part.strip().isdigit()]
+    if not parts:
+        return None
+    total = 0
+    for part in parts:
+        total = total * 60 + int(part)
+    return total
+
+
+def _watch_suggestions(vid: str, title: str, channel: str) -> List[dict]:
+    """What YouTube offers under "Up next"; nearby videos when that is empty."""
+    found: List[dict] = []
+    seen = {vid}
+    try:
+        request = urllib.request.Request(
+            f"https://www.youtube.com/watch?v={vid}&hl=en",
+            headers={"User-Agent": WATCH_UA, "Accept-Language": "en-US,en;q=0.9"},
+        )
+        with urllib.request.urlopen(request, timeout=20) as response:
+            page = response.read(3_000_000).decode("utf-8", "replace")
+        at = page.find("ytInitialData = ")
+        if at >= 0:
+            start = page.find("{", at)
+            data = json.JSONDecoder().raw_decode(page[start:])[0]
+            for node in _watch_nodes(data):
+                renderer = node.get("compactVideoRenderer")
+                if not isinstance(renderer, dict):
+                    continue
+                other = str(renderer.get("videoId") or "")
+                if not other or other in seen:
+                    continue
+                seen.add(other)
+                found.append(
+                    {
+                        "id": other,
+                        "title": _watch_text(renderer.get("title")),
+                        "channel": _watch_text(renderer.get("longBylineText"))
+                        or _watch_text(renderer.get("shortBylineText")),
+                        "duration": _watch_seconds(_watch_text(renderer.get("lengthText"))),
+                        "views": None,
+                    }
+                )
+    except (OSError, ValueError, http.client.HTTPException):
+        found = []
+
+    if len(found) < 4:
+        query = " ".join(part for part in (channel, title) if part).strip()
+        if query:
+            try:
+                nearby = _ytdlp_json([f"ytsearch12:{query}", "--flat-playlist"], timeout=60)
+                for entry in nearby.get("entries") or []:
+                    other = str(entry.get("id") or "")
+                    if other and other not in seen:
+                        seen.add(other)
+                        found.append(_watch_shape(entry))
+            except HTTPException:
+                pass
+    return found[:12]
+
+
+@app.get("/api/watch/search")
+def watch_search(q: str = "", limit: int = 18) -> dict:
+    """Videos that answer a search — the same search the downloads use."""
+    text = (q or "").strip()
+    if not text:
+        return {"items": []}
+    count = max(1, min(int(limit or 18), 30))
+    info = _ytdlp_json([f"ytsearch{count}:{text}", "--flat-playlist"], timeout=60)
+    return {
+        "items": [
+            _watch_shape(entry) for entry in (info.get("entries") or []) if entry.get("id")
+        ]
+    }
+
+
+@app.get("/api/watch/item")
+def watch_item(id: str) -> dict:
+    """Everything the watch page shows about one video."""
+    vid = watch_id(id)
+    data = dict(_watch_info(vid))
+    data["urls"] = {}  # signed addresses stay on this side of the wire
+    data["related"] = _watch_suggestions(vid, data.get("title") or "", data.get("channel") or "")
+    return data
+
+
+WATCH_DIR = Path("/tmp/linkgo-watch")
+WATCH_DISK_LIMIT = 1500 * 1024 * 1024
+
+
+def _watch_sweep() -> None:
+    """Keep the merged pictures from filling the disk: the old ones go first."""
+    try:
+        files = sorted(
+            WATCH_DIR.glob("*.mp4"), key=lambda item: item.stat().st_mtime, reverse=True
+        )
+    except OSError:
+        return
+    total = 0
+    now = time.time()
+    for index, item in enumerate(files):
+        try:
+            size = item.stat().st_size
+            if (
+                index > 12
+                or now - item.stat().st_mtime > 6 * 60 * 60
+                or total + size > WATCH_DISK_LIMIT
+            ):
+                item.unlink(missing_ok=True)
+                continue
+            total += size
+        except OSError:
+            continue
+
+
+def _watch_file(vid: str) -> Path:
+    """A picture with its sound, merged here so it can be sought while it plays."""
+    target = WATCH_DIR / f"{vid}.mp4"
+    try:
+        ready = target.stat()
+    except OSError:
+        ready = None
+    if ready and ready.st_size > 1024 * 1024 and time.time() - ready.st_mtime < WATCH_CACHE_TTL:
+        return target
+
+    WATCH_DIR.mkdir(parents=True, exist_ok=True)
+    _watch_sweep()
+    command = _tool("yt-dlp") + [
+        f"https://www.youtube.com/watch?v={vid}",
+        # 480p keeps the wait short; the file is only here for a few hours.
+        "-f",
+        "bv*[height<=480][ext=mp4]+ba[ext=m4a]/bv*[height<=480]+ba/b[ext=mp4]/b",
+        "--merge-output-format",
+        "mp4",
+        "--no-playlist",
+        "--no-warnings",
+        "-o",
+        str(target),
+    ]
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, timeout=900)
+    except subprocess.TimeoutExpired as exc:
+        raise HTTPException(
+            status_code=504, detail="The picture took too long to prepare."
+        ) from exc
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"yt-dlp could not start: {exc}") from exc
+    if not target.exists():
+        lines = [line for line in (done.stderr or "").splitlines() if line.strip()]
+        reason = lines[-1].replace("ERROR: ", "") if lines else "yt-dlp gave no answer"
+        raise HTTPException(status_code=502, detail=f"The picture could not be prepared: {reason}")
+    return target
+
+
+@app.get("/api/watch/file")
+def watch_file(id: str, request: Request) -> Response:
+    """The picture with its sound, as a file the player can seek in."""
+    return _file_response(_watch_file(watch_id(id)), request)
+
+
+@app.get("/api/watch/stream")
+def watch_stream(request: Request, id: str, kind: str = "audio") -> Response:
+    """Relay the sound, or the picture with its sound, from YouTube to the page."""
+    vid = watch_id(id)
+    wanted = "audio" if kind == "audio" else "video"
+    asked_range = request.headers.get("range")
+    last_error = "That video has no stream Linkgo can play."
+
+    for attempt in (0, 1):
+        data = _watch_info(vid, fresh=attempt == 1)
+        source = data.get("urls", {}).get(wanted) or data.get("urls", {}).get("video")
+        if not source:
+            raise HTTPException(status_code=502, detail=last_error)
+
+        headers = {"User-Agent": WATCH_UA, "Accept": "*/*"}
+        if asked_range:
+            headers["Range"] = asked_range
+        outgoing = urllib.request.Request(source, headers=headers)
+        try:
+            upstream = urllib.request.urlopen(outgoing, timeout=30)
+        except urllib.error.HTTPError as exc:
+            exc.close()
+            last_error = f"YouTube answered HTTP {exc.code}."
+            if exc.code in (403, 404, 410) and attempt == 0:
+                continue  # the signed address went stale; ask for a fresh one
+            return Response(status_code=exc.code, content=last_error + "\n", media_type="text/plain")
+        except (OSError, ValueError) as exc:
+            last_error = f"The stream could not be reached: {exc}"
+            if attempt == 0:
+                continue
+            return Response(status_code=502, content=last_error + "\n", media_type="text/plain")
+
+        head = upstream.read(4096)
+        passthrough = {"Cache-Control": "no-store"}
+        for name in ("Content-Range", "Accept-Ranges", "Content-Length", "Last-Modified", "ETag"):
+            value = upstream.headers.get(name)
+            if value:
+                passthrough[name] = value
+
+        def pipe(handle=upstream, first=head):
+            try:
+                yield first
+                for block in iter(lambda: handle.read(RELAY_CHUNK), b""):
+                    yield block
+            finally:
+                handle.close()
+
+        return StreamingResponse(
+            pipe(),
+            status_code=getattr(upstream, "status", 200) or 200,
+            headers=passthrough,
+            media_type=upstream.headers.get_content_type(),
+        )
+
+    return Response(status_code=502, content=last_error + "\n", media_type="text/plain")
 
 
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")

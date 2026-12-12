@@ -137,6 +137,36 @@ click any library row to go back to the library order.
 Playlists store file paths, not copies. Renaming or deleting a file therefore leaves an entry pointing
 at the old path; it is skipped when the playlist plays, and shows as "not in the library" in the list.
 
+## Watching YouTube without downloading
+
+The **Watch** tab searches YouTube and plays what you find, so you can check a video before you keep
+it — or just listen, without filling the Music folder.
+
+Search by name, or paste a video link straight into the box. Each result shows its picture, channel,
+time and view count. Press one and it plays on the page, with the title, channel, views and date
+under it and YouTube's own suggestions down the side under **Up next**. When a video ends the first
+suggestion starts, the way it does on YouTube.
+
+**Video or Audio only.** The switch under the player picks which. *Video* shows the picture and stops
+when the phone locks or you leave the page. *Audio only* is the one to choose for listening with the
+screen off: it keeps playing, and the lock screen shows the video with play, pause and skip.
+
+**What happens behind the scenes.** Nothing is saved to your library. `yt-dlp` asks YouTube for the
+sound, and Linkgo passes it through to the page — that part is instant. The picture is different:
+YouTube no longer serves a ready-made video file, only separate sound and picture tracks, so Linkgo
+merges them on the Mac into a temporary file the first time you press play. That is the few seconds
+of *Preparing the picture* — and it is why the picture can be scrubbed, paused and put in picture in
+picture once it starts. The file lives in `/tmp/linkgo-watch`; nothing older than six hours is kept,
+and the cleanup happens the next time you play a picture. None of it is in your library or in your
+playlists.
+
+**Limits worth knowing.** The Mac must be awake and on the network, because it is the one fetching
+and passing the stream. The picture is capped at 480p to keep the wait short — use **Download** for a
+full-quality copy. Live streams, videos that need a signed-in account, and films with copy protection
+will not play. And this is the part of Linkgo that YouTube's terms do not allow; the downloader sits
+in the same place, so treat the tab as a private convenience and keep `yt-dlp` up to date if a video
+suddenly refuses to play.
+
 ## Channels (IPTV lists)
 
 **Channels** — the third tab, beside **Paste a Link** and **Record a Tab** — takes a link to an `.m3u`
