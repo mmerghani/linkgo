@@ -3149,6 +3149,20 @@ pieces, in two or three seconds. It makes no temporary file and uses the same 48
 joined long-mix file. If that fast stream cannot start, Linkgo prepares the joined file as before.
 YouTube can change the fast link, so the joined file stays as the safe way. Chrome always uses the
 joined file, and videos under 30 minutes are unchanged.</p>
+<p><strong>If YouTube asks you to sign in.</strong> YouTube can ask Linkgo to prove it is not a robot. Linkgo uses
+the YouTube sign-in from Safari. Sign in at youtube.com in Safari, then play the video again. The
+cookies stay on this Mac in <code>~/Library/Application Support/Linkgo/cookies.txt</code>; nothing is shared.
+If YouTube asks again later, sign in at youtube.com in Safari, remove that file, and restart Linkgo so
+it copies the new sign-in. If it still asks, make the file again in Terminal:</p>
+<div class="language-sh highlight"><pre><span></span><code><span class="s2">&quot;</span><span class="nv">$HOME</span><span class="s2">/Library/Application Support/Linkgo/app/.venv/bin/yt-dlp&quot;</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--cookies-from-browser<span class="w"> </span>safari<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--cookies<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$HOME</span><span class="s2">/Library/Application Support/Linkgo/cookies.txt&quot;</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-F<span class="w"> </span><span class="s2">&quot;https://www.youtube.com/watch?v=dQw4w9WgXcQ&quot;</span>
+</code></pre></div>
+<p><strong>A picture Safari can play.</strong> The saved picture is H.264 now. Some older saved pictures used a
+newer format that Safari on the iPhone and the Mac cannot play. Linkgo makes those again in H.264
+the next time you play them; that first play can take a few seconds longer. Older pictures that are
+already H.264 stay as they are.</p>
 <p><strong>Seeing and clearing the temporary files.</strong> <strong>Temporary files</strong>, just under the search box, shows
 what waits in <code>/tmp/linkgo-watch</code>: the picture, title, size and age of each file, and how much room
 the folder takes. <strong>Delete</strong> removes one file; <strong>Delete all</strong> empties the folder. Linkgo also clears
@@ -3156,7 +3170,7 @@ the folder by itself — nothing older than six hours stays, and only the newest
 this is only for when you want it gone now. A deleted file is made again the next time you play that
 video.</p>
 <p><strong>Keeping one.</strong> The <strong>Download</strong> button under the player sends the video to the same job queue as
-Paste a Link, at full quality, with its cover and tags. It disappears for anything that cannot be
+Paste a Link, in a format the Mac and the iPhone can play, with its cover and tags. It disappears for anything that cannot be
 played here, so a live stream gets no button. After you press it the line under the search box says
 so, and the file arrives in your Music folder like any other download.</p>
 <p><strong>Sharing one.</strong> The row of round buttons under the title works the way YouTube's does. <strong>Share</strong>
