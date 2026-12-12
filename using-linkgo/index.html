@@ -3153,7 +3153,8 @@ joined file, and videos under 30 minutes are unchanged.</p>
 the YouTube sign-in from Safari. Sign in at youtube.com in Safari, then play the video again. The
 cookies stay on this Mac in <code>~/Library/Application Support/Linkgo/cookies.txt</code>; nothing is shared.
 If YouTube asks again later, sign in at youtube.com in Safari, remove that file, and restart Linkgo so
-it copies the new sign-in. If it still asks, make the file again in Terminal:</p>
+it copies the new sign-in. If Linkgo cannot read Safari's cookies, give Linkgo <strong>Full Disk Access</strong>
+in System Settings › Privacy &amp; Security, or run this command in Terminal once:</p>
 <div class="language-sh highlight"><pre><span></span><code><span class="s2">&quot;</span><span class="nv">$HOME</span><span class="s2">/Library/Application Support/Linkgo/app/.venv/bin/yt-dlp&quot;</span><span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--cookies-from-browser<span class="w"> </span>safari<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--cookies<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$HOME</span><span class="s2">/Library/Application Support/Linkgo/cookies.txt&quot;</span><span class="w"> </span><span class="se">\</span>
