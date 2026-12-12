@@ -160,6 +160,11 @@ picture once it starts. The file lives in `/tmp/linkgo-watch`; nothing older tha
 and the cleanup happens the next time you play a picture. None of it is in your library or in your
 playlists.
 
+**Keeping one.** The **Download** button under the player sends the video to the same job queue as
+Paste a Link, at full quality, with its cover and tags. It disappears for anything that cannot be
+played here, so a live stream gets no button. After you press it the line under the search box says
+so, and the file arrives in your Music folder like any other download.
+
 **Limits worth knowing.** The Mac must be awake and on the network, because it is the one fetching
 and passing the stream. The picture is capped at 480p to keep the wait short — use **Download** for a
 full-quality copy. Live streams, videos that need a signed-in account, and films with copy protection

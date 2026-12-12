@@ -332,6 +332,7 @@ async function pollJobs() {
     });
     state.jobs = data.jobs;
     renderQueue();
+    paintWatchJob();
     if (finishedNow) {
       await loadLibrary();
       // Any finished job may have brought pictures, so the tab's count is
@@ -715,7 +716,16 @@ function hookAnalyser(element) {
 
 /* Watch has a player of its own. While that one is sounding, the transport and
    the lock screen follow it, so every action below keeps working unchanged. */
-const watchState = { active: false, mode: "video", item: null, related: [] };
+const watchState = {
+  active: false,
+  mode: "video",
+  item: null,
+  related: [],
+  // The one download started from Watch, so its progress can be shown here and
+  // the same video cannot be queued twice by a second press.
+  jobId: null,
+  jobVideoId: null,
+};
 
 function currentMedia() {
   if (watchState.active) return watchPlayer();
@@ -826,6 +836,7 @@ const wMeta = $("w-meta");
 const wDesc = $("w-desc");
 const wVideo = $("w-player");
 const wAudio = $("w-audio");
+const wDownload = $("w-download");
 
 let wLastTime = 0;
 let wWrapToken = 0;
@@ -906,6 +917,7 @@ function watchSearch(query) {
   pauseWatch();
   watchState.active = false;
   watchState.item = null;
+  wDownload.hidden = true;
   wWatch.hidden = true;
   wResults.hidden = false;
   wResults.innerHTML = "";
@@ -931,6 +943,7 @@ function watchSearch(query) {
 async function watchOpen(id) {
   const token = ++wOpenToken;
   pauseWatch();
+  wDownload.hidden = true;
   wWatch.hidden = false;
   wResults.hidden = true;
   if (wWatch.getBoundingClientRect().top < 0) {
@@ -949,6 +962,11 @@ async function watchOpen(id) {
     if (token !== wOpenToken) return;
     if (!response.ok) throw new Error(data.detail || "That video could not be opened.");
     watchState.item = data;
+    watchState.jobId = null;
+    watchState.jobVideoId = null;
+    wDownload.textContent = "Download";
+    wDownload.disabled = false;
+    wDownload.hidden = !data.video;
     wTitle.textContent = data.title || "YouTube";
     let when = null;
     if (data.date && data.date.length === 8) {
@@ -979,7 +997,7 @@ function playWatch() {
   if (audioOnly ? !item.audio : !item.video) {
     watchSay(
       item.live
-        ? "A live stream cannot be played here. Try Audio only."
+        ? "A live stream cannot be played or kept here."
         : "That video has no stream Linkgo can play.",
       true
     );
@@ -1069,6 +1087,67 @@ function paintWatchSession(item) {
   }
 }
 
+/* Keeps the video at full quality, through the same job queue as Paste a Link. */
+function paintWatchJob() {
+  if (!watchState.jobId) return;
+  const job = (state.jobs || []).find((entry) => entry.id === watchState.jobId);
+  if (!job) return;
+  if (job.status === "queued") {
+    watchSay("Waiting for a free slot…");
+  } else if (job.status === "running") {
+    watchSay(`Downloading… ${Math.round(job.progress || 0)}%`);
+  } else if (job.status === "done") {
+    const name = (job.outputs || [])[0] || "";
+    const file = String(name).split("/").pop();
+    watchSay(file ? `Saved ${file} to your Music folder.` : "Saved to your Music folder.");
+    wDownload.textContent = "Added";
+    wDownload.disabled = true;
+  } else if (job.status === "error") {
+    watchSay(job.error || "The download failed.", true);
+    wDownload.textContent = "Download";
+    wDownload.disabled = false;
+    watchState.jobId = null;
+  } else if (job.status === "cancelled") {
+    watchSay("Download cancelled.");
+    wDownload.textContent = "Download";
+    wDownload.disabled = false;
+    watchState.jobId = null;
+  }
+}
+
+async function watchDownload() {
+  const item = watchState.item;
+  if (!item) return;
+  if (watchState.jobVideoId === item.id) return; // this one is already on its way
+  watchState.jobVideoId = item.id;
+  wDownload.disabled = true;
+  wDownload.textContent = "Downloading…";
+  watchSay("Adding it to the downloads…");
+  try {
+    const response = await fetch("/api/jobs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        urls: [`https://www.youtube.com/watch?v=${item.id}`],
+        mode: "video",
+      }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || "That video could not be queued.");
+    const job = (data.jobs || [])[0];
+    watchState.jobId = job ? job.id : null;
+    watchSay("Waiting for a free slot…");
+    pollJobs();
+  } catch (error) {
+    watchSay(error.message || "That video could not be queued.", true);
+    wDownload.textContent = "Download";
+    wDownload.disabled = false;
+    watchState.jobVideoId = null;
+  }
+}
+
+wDownload.addEventListener("click", watchDownload);
+
 wForm.addEventListener("submit", (event) => {
   event.preventDefault();
   watchSearch(wQuery.value);
@@ -1085,7 +1164,8 @@ wVideo.addEventListener("ended", () => {
 });
 
 wVideo.addEventListener("loadeddata", () => {
-  if (watchState.active) watchSay("");
+  // Only the preparation line: a download's own message must stay put.
+  if (watchState.active && wStatus.textContent.startsWith("Preparing")) watchSay("");
 });
 
 wVideo.addEventListener("error", () => {

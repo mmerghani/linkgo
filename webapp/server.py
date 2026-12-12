@@ -90,7 +90,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "111"
+UI_VERSION = "112"
 
 
 # --------------------------------------------------------------------------- #
@@ -4131,8 +4131,9 @@ def _watch_streams(info: dict) -> dict:
     picture.sort(key=lambda f: f.get("height") or 0, reverse=True)
     return {
         "audio": bool(sound),
-        # A live stream has no end, so it cannot be merged into a file.
-        "video": bool(picture) or not info.get("is_live"),
+        # A live stream has no end, so it cannot be merged into a file, and no
+        # download of it would finish either.
+        "video": not info.get("is_live"),
         "height": picture[0].get("height") if picture else None,
         "_urls": {
             "audio": sound[0]["url"] if sound else None,
