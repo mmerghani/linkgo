@@ -90,7 +90,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "112"
+UI_VERSION = "113"
 
 
 # --------------------------------------------------------------------------- #
@@ -4308,23 +4308,46 @@ def _watch_sweep() -> None:
             continue
 
 
-def _watch_file(vid: str) -> Path:
-    """A picture with its sound, merged here so it can be sought while it plays."""
-    target = WATCH_DIR / f"{vid}.mp4"
+WATCH_LOCKS: dict = {}
+WATCH_LOCKS_GUARD = threading.Lock()
+
+
+def _watch_ready(target: Path) -> bool:
+    """yt-dlp renames its output only when the merge is finished, so a file is whole."""
     try:
-        ready = target.stat()
+        stat = target.stat()
     except OSError:
-        ready = None
-    if ready and ready.st_size > 1024 * 1024 and time.time() - ready.st_mtime < WATCH_CACHE_TTL:
+        return False
+    return stat.st_size > 0 and time.time() - stat.st_mtime < WATCH_CACHE_TTL
+
+
+def _watch_lock(target: Path) -> threading.Lock:
+    """One merge at a time per file: two plays must not write the same path."""
+    with WATCH_LOCKS_GUARD:
+        return WATCH_LOCKS.setdefault(str(target), threading.Lock())
+
+
+def _watch_file(vid: str, height: int = 480) -> Path:
+    """A picture with its sound, merged here so it can be sought while it plays."""
+    tall = 720 if int(height or 0) >= 720 else 480
+    target = WATCH_DIR / f"{vid}-{tall}.mp4"
+    if _watch_ready(target):
         return target
 
     WATCH_DIR.mkdir(parents=True, exist_ok=True)
-    _watch_sweep()
+    with _watch_lock(target):
+        if _watch_ready(target):  # another request finished it while this one waited
+            return target
+        _watch_sweep()
+        return _watch_merge(vid, tall, target)
+
+
+def _watch_merge(vid: str, tall: int, target: Path) -> Path:
     command = _tool("yt-dlp") + [
         f"https://www.youtube.com/watch?v={vid}",
-        # 480p keeps the wait short; the file is only here for a few hours.
+        # Two sizes only: the small one arrives quickly, the tall one is worth the wait.
         "-f",
-        "bv*[height<=480][ext=mp4]+ba[ext=m4a]/bv*[height<=480]+ba/b[ext=mp4]/b",
+        f"bv*[height<={tall}][ext=mp4]+ba[ext=m4a]/bv*[height<={tall}]+ba/b[ext=mp4]/b",
         "--merge-output-format",
         "mp4",
         "--no-playlist",
@@ -4348,9 +4371,9 @@ def _watch_file(vid: str) -> Path:
 
 
 @app.get("/api/watch/file")
-def watch_file(id: str, request: Request) -> Response:
+def watch_file(id: str, request: Request, height: int = 480) -> Response:
     """The picture with its sound, as a file the player can seek in."""
-    return _file_response(_watch_file(watch_id(id)), request)
+    return _file_response(_watch_file(watch_id(id), height), request)
 
 
 @app.get("/api/watch/stream")

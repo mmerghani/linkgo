@@ -719,6 +719,7 @@ function hookAnalyser(element) {
 const watchState = {
   active: false,
   mode: "video",
+  height: 480,
   item: null,
   related: [],
   // The one download started from Watch, so its progress can be shown here and
@@ -837,6 +838,29 @@ const wDesc = $("w-desc");
 const wVideo = $("w-player");
 const wAudio = $("w-audio");
 const wDownload = $("w-download");
+const WATCH_HEIGHT_KEY = "linkgo.watch.height";
+
+function paintWatchHeight() {
+  document.querySelectorAll("[data-w-height]").forEach((button) => {
+    const on = Number(button.dataset.wHeight) === watchState.height;
+    button.classList.toggle("is-on", on);
+    button.setAttribute("aria-checked", String(on));
+  });
+  const group = $("w-quality");
+  // The size of the picture means nothing while only the sound is playing.
+  if (group) group.hidden = watchState.mode === "audio";
+}
+
+function readWatchHeight() {
+  try {
+    return localStorage.getItem(WATCH_HEIGHT_KEY) === "720" ? 720 : 480;
+  } catch (err) {
+    return 480; // storage can be off; the choice simply does not outlive the page
+  }
+}
+
+watchState.height = readWatchHeight();
+paintWatchHeight();
 
 let wLastTime = 0;
 let wWrapToken = 0;
@@ -1014,8 +1038,10 @@ function playWatch() {
   wAudio.hidden = !audioOnly;
   element.src = audioOnly
     ? `/api/watch/stream?id=${encodeURIComponent(item.id)}&kind=audio`
-    : `/api/watch/file?id=${encodeURIComponent(item.id)}`;
-  if (!audioOnly) watchSay("Preparing the picture — a few seconds the first time.");
+    : `/api/watch/file?id=${encodeURIComponent(item.id)}&height=${watchState.height}`;
+  if (!audioOnly) {
+    watchSay(`Preparing the ${watchState.height}p picture — a few seconds the first time.`);
+  }
   wLastTime = 0;
   wWrapHandled = -1;
   wWrapToken += 1;
@@ -1038,21 +1064,45 @@ function setWatchMode(mode) {
     button.classList.toggle("is-on", on);
     button.setAttribute("aria-checked", String(on));
   });
+  paintWatchHeight();
   if (!watchState.item || !watchState.active) return;
+  replayWatch(at, wasPlaying);
+}
+
+/* Start the stream again and put the clock back where it was — used when the
+   mode or the picture size changes under a playing video. */
+function replayWatch(at, wasPlaying) {
   playWatch();
-  const now = watchPlayer();
+  const element = watchPlayer();
   if (at > 0.5) {
     const restore = () => {
       try {
-        now.currentTime = at;
+        element.currentTime = at;
       } catch (err) {
         /* the new stream is not seekable yet */
       }
     };
-    if (now.readyState >= 1) restore();
-    else now.addEventListener("loadedmetadata", restore, { once: true });
+    if (element.readyState >= 1) restore();
+    else element.addEventListener("loadedmetadata", restore, { once: true });
   }
-  if (!wasPlaying) now.pause();
+  if (!wasPlaying) element.pause();
+}
+
+function setWatchHeight(height) {
+  const next = Number(height) >= 720 ? 720 : 480;
+  if (next === watchState.height) return;
+  watchState.height = next;
+  try {
+    localStorage.setItem(WATCH_HEIGHT_KEY, String(next));
+  } catch (err) {
+    /* storage can be off, and the choice still holds for this visit */
+  }
+  paintWatchHeight();
+  if (!watchState.item || watchState.mode !== "video") return;
+  // The other size is a different file: start it and put the clock back.
+  const at = Number.isFinite(wVideo.currentTime) ? wVideo.currentTime : 0;
+  const wasPlaying = watchState.active && !wVideo.paused;
+  replayWatch(at, wasPlaying);
 }
 
 function renderWatchNext(items) {
@@ -1155,6 +1205,10 @@ wForm.addEventListener("submit", (event) => {
 
 document.querySelectorAll("[data-w-mode]").forEach((button) => {
   button.addEventListener("click", () => setWatchMode(button.dataset.wMode));
+});
+
+document.querySelectorAll("[data-w-height]").forEach((button) => {
+  button.addEventListener("click", () => setWatchHeight(button.dataset.wHeight));
 });
 
 wVideo.addEventListener("ended", () => {

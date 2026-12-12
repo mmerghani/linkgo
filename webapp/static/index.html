@@ -156,8 +156,12 @@
             <button class="w-mode is-on" type="button" role="radio" aria-checked="true" data-w-mode="video">Video</button>
             <button class="w-mode" type="button" role="radio" aria-checked="false" data-w-mode="audio">Audio only</button>
           </span>
+          <span class="w-modes w-quality" id="w-quality" role="radiogroup" aria-label="Picture size">
+            <button class="w-mode is-on" type="button" role="radio" aria-checked="true" data-w-height="480" title="Quick to prepare">480p</button>
+            <button class="w-mode" type="button" role="radio" aria-checked="false" data-w-height="720" title="Sharper, and slower the first time">720p</button>
+          </span>
           <button class="primary w-download" id="w-download" type="button" aria-label="Download this video" hidden>Download</button>
-          <span class="w-note" id="w-note">Audio only keeps playing when the phone locks. The picture is 480p.</span>
+          <span class="w-note" id="w-note">Audio only keeps playing when the phone locks.</span>
         </div>
         <p class="w-desc" id="w-desc"></p>
       </div>

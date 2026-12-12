@@ -165,10 +165,14 @@ Paste a Link, at full quality, with its cover and tags. It disappears for anythi
 played here, so a live stream gets no button. After you press it the line under the search box says
 so, and the file arrives in your Music folder like any other download.
 
+**Picking the picture size.** Next to the player are **480p** and **720p**. The small one arrives
+quickly and the tall one is sharper; both are merged on the Mac the first time you play a video, so
+the tall one simply takes longer to start. Linkgo remembers which one you picked. Use **Download**
+when you want the best copy YouTube offers.
+
 **Limits worth knowing.** The Mac must be awake and on the network, because it is the one fetching
-and passing the stream. The picture is capped at 480p to keep the wait short — use **Download** for a
-full-quality copy. Live streams, videos that need a signed-in account, and films with copy protection
-will not play. And this is the part of Linkgo that YouTube's terms do not allow; the downloader sits
+and passing the stream. Live streams, videos that need a signed-in account, and films with copy
+protection will not play. And this is the part of Linkgo that YouTube's terms do not allow; the downloader sits
 in the same place, so treat the tab as a private convenience and keep `yt-dlp` up to date if a video
 suddenly refuses to play.
 

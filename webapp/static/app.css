@@ -2316,7 +2316,7 @@ body.watch-mode .readout-actions .ghost:not(#quit) { display: none; }
 }
 .w-input::placeholder { color: var(--muted); }
 .w-input:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
-.w-go { border-radius: 999px; padding: 12px 22px; }
+.w-go { border-radius: 999px; padding: 12px 22px; flex: 0 0 auto; width: auto; }
 .w-status { min-height: 1.1em; margin: 0; color: var(--muted); font-size: 13px; }
 .w-status.is-error { color: var(--danger); }
 
@@ -2358,6 +2358,7 @@ body.watch-mode .readout-actions .ghost:not(#quit) { display: none; }
 }
 .w-mode:hover { color: var(--text); }
 .w-mode.is-on { background: var(--green); color: #04240f; font-weight: 650; }
+.w-quality[hidden] { display: none; }
 .w-download {
   padding: 8px 18px;
   border-radius: 999px;
@@ -2424,6 +2425,14 @@ body.watch-mode .readout-actions .ghost:not(#quit) { display: none; }
   .w-next { grid-column: 2; align-self: start; }
   .w-next .w-row { grid-template-columns: 124px minmax(0, 1fr); }
   .w-next .w-thumb { width: 124px; }
+}
+
+/* Five tabs no longer fit beside each other on a phone: the row scrolls
+   instead of squeezing every label onto two lines. */
+@media (max-width: 760px) {
+  .surface-tabs { gap: 18px; overflow-x: auto; scrollbar-width: none; }
+  .surface-tabs::-webkit-scrollbar { display: none; }
+  .surface-tab { flex: 0 0 auto; white-space: nowrap; }
 }
 
 @media (max-width: 620px) {
