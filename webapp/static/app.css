@@ -26,6 +26,11 @@
 
 * { box-sizing: border-box; }
 
+/* A tab that is put away must not be drawn, even when its own rule gives it a
+   display (Watch is a grid). Without this, the Watch tab stayed on the page
+   under Paste a Link, Record a Tab and the rest, with the library beside it. */
+[hidden] { display: none !important; }
+
 html {
   -webkit-text-size-adjust: 100%;
   color-scheme: dark;
@@ -2429,6 +2434,8 @@ body.watch-mode .readout-actions .ghost:not(#quit) { display: none; }
 .w-pill:hover { background: var(--field-hover); }
 .w-pill:active { transform: scale(0.98); }
 .w-pill svg { flex: 0 0 auto; opacity: 0.9; }
+/* The YouTube mark keeps its own red; the quiet icon opacity would grey it. */
+.w-pill .w-yt-mark { opacity: 1; }
 
 .w-next-now {
   margin: 0 0 8px;

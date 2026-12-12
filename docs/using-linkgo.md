@@ -142,6 +142,10 @@ at the old path; it is skipped when the playlist plays, and shows as "not in the
 The **Watch** tab searches YouTube and plays what you find, so you can check a video before you keep
 it — or just listen, without filling the Music folder.
 
+The tab is its own room: when you move to Paste a Link, Record a Tab, Channels or Images, the player
+and Up next go away with it, and they are back when you return to Watch. Nothing from YouTube is
+left sitting beside your library.
+
 Search by name, or paste a video link straight into the box. Each result shows its picture, channel,
 time and view count. Press one and it plays on the page, with the title, channel, views and date
 under it and YouTube's own suggestions down the side under **Up next**. **Next** under the player
@@ -179,8 +183,8 @@ so, and the file arrives in your Music folder like any other download.
 **Sharing one.** The row of round buttons under the title works the way YouTube's does. **Share**
 opens the share sheet on a phone, so the video goes to Messages, Mail or anywhere else, and copies
 the link on a computer where there is no sheet. **Copy link** puts the ordinary `youtu.be` link on the
-clipboard. **YouTube** opens the same video on youtube.com in a new tab, for the comments and the
-like button.
+clipboard. **YouTube**, with the red YouTube mark, opens the same video on youtube.com in a new tab,
+for the comments and the like button.
 
 **Picking the picture size.** Next to the player are **480p** and **720p**. The small one arrives
 quickly and the tall one is sharper; both are merged on the Mac the first time you play a video, so
