@@ -149,9 +149,44 @@
         <audio class="w-audio" id="w-audio" controls preload="none" aria-label="Sound" hidden></audio>
         <button class="w-bigplay" id="w-bigplay" type="button" hidden>Play</button>
       </div>
+      <div class="w-bar">
+        <div class="transport-group">
+          <button class="transport ghost" id="w-prev" type="button" aria-label="Previous video" title="Previous video" disabled>
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <path d="M19 5v14l-11-7z" fill="currentColor"/>
+              <rect x="5" y="5" width="2" height="14" rx="1" fill="currentColor"/>
+            </svg>
+          </button>
+          <button class="transport" id="w-play" type="button" aria-label="Play" title="Play / pause" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18">
+              <path id="w-play-shape" d="M8 5.5v13l11-6.5z" fill="currentColor"/>
+            </svg>
+          </button>
+          <button class="transport ghost" id="w-next-btn" type="button" aria-label="Next video" title="Next video" disabled>
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <path d="M5 5v14l11-7z" fill="currentColor"/>
+              <rect x="17" y="5" width="2" height="14" rx="1" fill="currentColor"/>
+            </svg>
+          </button>
+          <button class="transport ghost" id="w-autoplay" type="button" aria-label="Autoplay on" aria-pressed="true" title="Autoplay on">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 12a8 8 0 1 1-2.7-6"/>
+              <polyline points="20 4 20 9 15 9"/>
+            </svg>
+          </button>
+        </div>
+        <span class="w-clock" id="w-clock">0:00 / 0:00</span>
+      </div>
       <div class="w-info">
         <h2 class="w-title" id="w-title"></h2>
         <p class="w-meta" id="w-meta"></p>
+        <div class="w-channel">
+          <span class="w-avatar" id="w-avatar" aria-hidden="true">Y</span>
+          <span class="w-channel-text">
+            <a class="w-channel-name" id="w-channel" href="https://www.youtube.com" target="_blank" rel="noopener">YouTube</a>
+            <span class="w-channel-subs" id="w-subs"></span>
+          </span>
+        </div>
         <div class="w-actions">
           <span class="w-modes" role="radiogroup" aria-label="Play as">
             <button class="w-mode is-on" type="button" role="radio" aria-checked="true" data-w-mode="video">Video</button>
@@ -162,18 +197,25 @@
             <button class="w-mode" type="button" role="radio" aria-checked="false" data-w-height="720" title="Sharper, and slower the first time">720p</button>
           </span>
           <button class="primary w-download" id="w-download" type="button" aria-label="Download this video" hidden>Download</button>
-          <button class="w-ghost" id="w-next-btn" type="button" aria-label="Play the first video under Up next" disabled>Next</button>
-          <button class="w-ghost" id="w-copy" type="button">Copy link</button>
-          <button class="w-ghost" id="w-share" type="button" hidden>Share</button>
-          <a class="w-ghost" id="w-open" href="https://www.youtube.com" target="_blank" rel="noopener">YouTube</a>
-          <button class="w-ghost" id="w-autoplay" type="button" aria-pressed="true">Autoplay on</button>
-          <span class="w-note" id="w-note">Audio only keeps playing when the phone locks.</span>
+          <button class="w-pill" id="w-share" type="button">
+            <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M14 9V5l7 7-7 7v-4H9a5 5 0 0 0-5 5v1H2v-1a7 7 0 0 1 7-7z" fill="currentColor"/></svg>
+            Share
+          </button>
+          <button class="w-pill" id="w-copy" type="button">
+            <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15V6a2.5 2.5 0 0 1 2.5-2.5h8"/></svg>
+            Copy link
+          </button>
+          <a class="w-pill" id="w-open" href="https://www.youtube.com" target="_blank" rel="noopener">
+            <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 9.3l5.2 2.7-5.2 2.7z" fill="currentColor"/></svg>
+            YouTube
+          </a>
         </div>
         <p class="w-desc" id="w-desc"></p>
       </div>
       </div>
       <aside class="w-next" aria-label="Suggested videos">
         <h3 class="w-next-head">Up next</h3>
+        <p class="w-next-now" id="w-next-now" hidden></p>
         <ul class="w-next-list" id="w-next"></ul>
       </aside>
     </div>

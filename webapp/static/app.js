@@ -721,6 +721,8 @@ const watchState = {
   mode: "video",
   height: 480,
   autoplay: true,
+  history: [],
+  loading: false,
   item: null,
   related: [],
   // The one download started from Watch, so its progress can be shown here and
@@ -841,6 +843,14 @@ const wAudio = $("w-audio");
 const wDownload = $("w-download");
 const wCopy = $("w-copy");
 const wNextButton = $("w-next-btn");
+const wPrevButton = $("w-prev");
+const wPlayButton = $("w-play");
+const wPlayShape = $("w-play-shape");
+const wClock = $("w-clock");
+const wChannel = $("w-channel");
+const wChannelSubs = $("w-subs");
+const wAvatar = $("w-avatar");
+const wNextNow = $("w-next-now");
 const wShare = $("w-share");
 const wOpen = $("w-open");
 const wAutoplay = $("w-autoplay");
@@ -879,8 +889,10 @@ function readWatchAutoplay() {
 }
 
 function paintWatchAutoplay() {
-  wAutoplay.textContent = watchState.autoplay ? "Autoplay on" : "Autoplay off";
-  wAutoplay.setAttribute("aria-pressed", String(Boolean(watchState.autoplay)));
+  const on = Boolean(watchState.autoplay);
+  wAutoplay.setAttribute("aria-pressed", String(on));
+  wAutoplay.setAttribute("aria-label", on ? "Autoplay on" : "Autoplay off");
+  wAutoplay.title = on ? "Autoplay on" : "Autoplay off";
 }
 
 function setWatchAutoplay(on) {
@@ -900,7 +912,6 @@ function setWatchAutoplay(on) {
 
 watchState.autoplay = readWatchAutoplay();
 paintWatchAutoplay();
-wShare.hidden = !("share" in navigator);
 
 let wLastTime = 0;
 let wWrapToken = 0;
@@ -927,6 +938,8 @@ function clearWatchStream() {
   });
   wWrapToken += 1;
   watchState.active = false;
+  paintWatchPlay();
+  paintWatchClock();
   paintSessionState();
 }
 
@@ -945,13 +958,29 @@ function watchDuration(seconds) {
   return hours ? `${hours}:${pad(minutes)}:${pad(rest)}` : `${minutes}:${pad(rest)}`;
 }
 
+/* One number, made short: 999999 must read 1M, never 1000K. */
+function watchCount(value) {
+  const n = Number(value) || 0;
+  if (!n) return "";
+  if (n >= 999.5e6) return `${(n / 1e9).toFixed(1)}B`;
+  if (n >= 999500) return `${(n / 1e6).toFixed(1)}M`;
+  if (n >= 1e3) {
+    const k = n / 1e3;
+    return `${k >= 9.95 ? Math.round(k) : k.toFixed(1)}K`;
+  }
+  return `${n}`;
+}
+
+function watchFollowers(count) {
+  const text = watchCount(count);
+  if (!text) return "";
+  const one = Number(count) === 1;
+  return `${text} ${one ? "subscriber" : "subscribers"}`;
+}
+
 function watchViews(count) {
-  const value = Number(count) || 0;
-  if (!value) return "";
-  if (value >= 1e9) return `${(value / 1e9).toFixed(1)}B views`;
-  if (value >= 1e6) return `${(value / 1e6).toFixed(1)}M views`;
-  if (value >= 1e3) return `${Math.round(value / 1e3)}K views`;
-  return `${value} views`;
+  const text = watchCount(count);
+  return text ? `${text} views` : "";
 }
 
 function watchRow(item, onPick) {
@@ -1018,8 +1047,16 @@ function watchSearch(query) {
     .catch((error) => watchSay(error.message || "Search failed.", true));
 }
 
-async function watchOpen(id) {
+async function watchOpen(id, options = {}) {
   const token = ++wOpenToken;
+  // Where you came from, so Previous can go back the way the library's does.
+  const leaving = watchState.item ? watchState.item.id : "";
+  if (!options.back && leaving && leaving !== id) {
+    watchState.history.push(leaving);
+    if (watchState.history.length > 25) watchState.history.shift();
+  }
+  watchState.loading = true;
+  paintWatchPrev();
   pauseWatch();
   wDownload.hidden = true;
   wWatch.hidden = false;
@@ -1046,6 +1083,11 @@ async function watchOpen(id) {
     if (!response.ok) throw new Error(data.detail || "That video could not be opened.");
     watchState.item = data;
     wOpen.href = `https://www.youtube.com/watch?v=${encodeURIComponent(data.id || id)}`;
+    wChannel.textContent = data.channel || "YouTube";
+    wChannel.href =
+      data.channel_url || `https://www.youtube.com/watch?v=${encodeURIComponent(data.id || id)}`;
+    wChannelSubs.textContent = watchFollowers(data.followers);
+    wAvatar.textContent = (data.channel || "Y").trim().charAt(0).toUpperCase() || "Y";
     watchState.jobId = null;
     watchState.jobVideoId = null;
     wDownload.textContent = "Download";
@@ -1057,8 +1099,9 @@ async function watchOpen(id) {
       when = new Date(`${data.date.slice(0, 4)}-${data.date.slice(4, 6)}-${data.date.slice(6, 8)}`);
       if (Number.isNaN(when.getTime())) when = null;
     }
+    // The channel has its own row now, so this line carries only the facts
+    // that belong to the video, the way YouTube splits them.
     wMeta.textContent = [
-      data.channel,
       watchViews(data.views),
       when ? when.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "",
     ]
@@ -1075,6 +1118,11 @@ async function watchOpen(id) {
     }
   } catch (error) {
     if (token === wOpenToken) watchSay(error.message || "That video could not be opened.", true);
+  } finally {
+    if (token === wOpenToken) {
+      watchState.loading = false;
+      paintWatchPrev();
+    }
   }
 }
 
@@ -1087,7 +1135,8 @@ function watchSource(id) {
 /* A phone refuses a play() that comes after a network wait. When that happens
    the page shows one big button instead of saying nothing. */
 function showWatchPlay(on) {
-  wBigPlay.hidden = !on;
+  // Never over an empty stage: a refused video keeps the reason in the status line.
+  wBigPlay.hidden = !(on && watchPlayer().getAttribute("src"));
 }
 
 /* Aim the player at one video. Answers the element and whether the source is
@@ -1117,6 +1166,7 @@ function pointWatchAt(id) {
 function openWatchStream(id) {
   const { element } = pointWatchAt(id);
   watchState.active = true;
+  wPlayButton.disabled = false;
   element.play().then(() => showWatchPlay(false)).catch(() => showWatchPlay(true));
   paintSessionState();
 }
@@ -1128,6 +1178,7 @@ function playWatch() {
   if (audioOnly ? !item.audio : !item.video) {
     clearWatchStream();
     showWatchPlay(false);
+    wPlayButton.disabled = true;
     watchSay(
       item.live
         ? "A live stream cannot be played or kept here."
@@ -1146,6 +1197,8 @@ function playWatch() {
   if (restarted || element.paused) {
     element.play().then(() => showWatchPlay(false)).catch(() => showWatchPlay(true));
   }
+  paintWatchPlay();
+  paintWatchClock();
   paintSessionState();
 }
 
@@ -1214,8 +1267,11 @@ function renderWatchNext(items) {
     ? `Play “${items[0].title || "the next video"}” now`
     : "No suggestions for this video";
   wNextButton.disabled = !items.length;
-  wNextButton.title = sentence;
-  wNextButton.setAttribute("aria-label", items.length ? sentence : `Next: ${sentence}`);
+  wNextButton.title = items.length ? sentence : "No suggestions for this video";
+  wNextButton.setAttribute("aria-label", items.length ? `Next video: ${items[0].title || ""}` : `Next: ${sentence}`);
+  // YouTube names what follows at the top of the list; so does this.
+  wNextNow.hidden = !items.length;
+  wNextNow.textContent = items.length ? `Next: ${items[0].title || "the next video"}` : "";
 }
 
 /* Move to the first suggested video. `automatic` is true when the last one
@@ -1224,7 +1280,7 @@ function watchAdvance(automatic) {
   if (!watchState.item) return;
   // A video is already on its way: the lock screen can repeat a press, and the
   // second one must not start a second fetch for the same list.
-  if (wNextButton.disabled) return;
+  if (watchState.loading) return;
   const queue = watchState.related || [];
   if (!queue.length) {
     if (automatic) watchSay("That was the last one.");
@@ -1459,6 +1515,55 @@ wAudio.addEventListener("timeupdate", () => {
 });
 wAudio.addEventListener("loadedmetadata", () => {
   wLastTime = 0;
+});
+
+/* The transport under the picture is the library's own: same round buttons,
+   same icons. It follows whichever element is sounding. */
+function paintWatchPlay() {
+  const playing = watchState.active && !watchPlayer().paused;
+  wPlayShape.setAttribute("d", playing ? PAUSE_ICON : PLAY_ICON);
+  wPlayButton.setAttribute("aria-label", playing ? "Pause" : "Play");
+  wPlayButton.title = playing ? "Pause" : "Play";
+}
+
+function paintWatchClock() {
+  const element = watchPlayer();
+  const total = Number.isFinite(element.duration) ? element.duration : 0;
+  wClock.textContent = `${clockText(element.currentTime || 0)} / ${clockText(total)}`;
+}
+
+[wVideo, wAudio].forEach((element) => {
+  element.addEventListener("timeupdate", paintWatchClock);
+  element.addEventListener("loadedmetadata", paintWatchClock);
+  element.addEventListener("durationchange", paintWatchClock);
+  element.addEventListener("play", paintWatchPlay);
+  element.addEventListener("pause", paintWatchPlay);
+  element.addEventListener("emptied", () => {
+    paintWatchPlay();
+    paintWatchClock();
+  });
+});
+
+wPlayButton.addEventListener("click", () => {
+  if (!watchState.item) return;
+  const element = watchPlayer();
+  if (element.paused) {
+    element.play().then(() => showWatchPlay(false)).catch(() => showWatchPlay(true));
+  } else {
+    element.pause();
+  }
+});
+
+/* Previous waits while a video is loading, so two quick taps cannot skip one
+   of the videos you came from. */
+function paintWatchPrev() {
+  wPrevButton.disabled = watchState.loading || !watchState.history.length;
+}
+
+wPrevButton.addEventListener("click", () => {
+  if (watchState.loading) return;
+  const back = watchState.history.pop();
+  if (back) watchOpen(back, { back: true });
 });
 
 function setTransport(playing) {

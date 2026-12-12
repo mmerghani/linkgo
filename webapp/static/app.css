@@ -2365,22 +2365,82 @@ body.watch-mode .readout-actions .ghost:not(#quit) { display: none; }
   font-size: 13px;
 }
 .w-download[hidden] { display: none; }
-.w-ghost {
-  padding: 7px 15px;
+/* The transport under the picture is the library's own: the same round buttons,
+   the same icons, so the two players answer the same way. */
+.w-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 2px;
+}
+.w-bar .transport.ghost { opacity: 0.88; }
+/* A button that cannot be pressed must look like it: the rule above is more
+   specific than the library's own [disabled] rule. */
+.w-bar .transport:disabled { opacity: 0.3; cursor: default; }
+.w-clock { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+
+/* The channel row, laid out the way YouTube lays out its own: picture, name,
+   how many people follow it, with the name doing the walking. */
+.w-channel { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.w-avatar {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--field);
   border: 1px solid var(--hairline);
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 700;
+}
+.w-channel-text { display: grid; gap: 1px; min-width: 0; }
+.w-channel-name {
+  color: var(--text);
+  font-size: 14.5px;
+  font-weight: 650;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.w-channel-name:hover { text-decoration: underline; }
+.w-channel-subs { color: var(--muted); font-size: 12.5px; }
+
+/* Round pills with an icon, the shape YouTube gives its actions. */
+.w-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 15px;
+  border: 1px solid transparent;
   border-radius: 999px;
   background: var(--field);
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: 13.5px;
+  font-weight: 600;
   text-decoration: none;
   cursor: pointer;
 }
-.w-ghost:hover { background: var(--card-hover); }
-.w-ghost:disabled { opacity: 0.45; cursor: default; }
-.w-ghost:disabled:hover { background: var(--field); }
-.w-ghost[aria-pressed="true"] { border-color: var(--green); color: var(--green); }
-.w-ghost[hidden] { display: none; }
+.w-pill:hover { background: var(--field-hover); }
+.w-pill:active { transform: scale(0.98); }
+.w-pill svg { flex: 0 0 auto; opacity: 0.9; }
+
+.w-next-now {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.w-next-now[hidden] { display: none; }
 .w-bigplay {
   position: absolute;
   left: 50%;
@@ -2398,7 +2458,7 @@ body.watch-mode .readout-actions .ghost:not(#quit) { display: none; }
   cursor: pointer;
 }
 .w-bigplay[hidden] { display: none; }
-.w-note { color: var(--muted); font-size: 12.5px; }
+
 .w-desc {
   margin: 0;
   color: var(--muted-strong);
@@ -2472,7 +2532,6 @@ body.watch-mode .readout-actions .ghost:not(#quit) { display: none; }
   .w-row { grid-template-columns: 128px minmax(0, 1fr); gap: 10px; }
   .w-thumb { width: 128px; }
   .w-title { font-size: 17px; }
-  .w-note { display: none; }
 }
 
 body.channels-mode .library,

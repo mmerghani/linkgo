@@ -90,7 +90,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "115"
+UI_VERSION = "116"
 
 
 # --------------------------------------------------------------------------- #
@@ -4176,6 +4176,8 @@ def _watch_resolve(vid: str, now: float) -> dict:
         "id": vid,
         "title": info.get("title") or "YouTube",
         "channel": info.get("uploader") or info.get("channel") or "",
+        "channel_url": info.get("uploader_url") or info.get("channel_url") or "",
+        "followers": info.get("channel_follower_count"),
         "duration": info.get("duration"),
         "views": info.get("view_count"),
         "date": info.get("upload_date") or "",

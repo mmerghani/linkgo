@@ -149,6 +149,15 @@ jumps to the first suggestion at once, and when a video ends it starts by itself
 YouTube — **Autoplay** turns that off, and the choice stays on this device. **Next** is your own tap,
 so it plays the next video even with Autoplay off.
 
+**The same controls as the library.** Under the picture sit the round **previous**, **play/pause** and
+**next** buttons, with the clock on the right — the same ones the library player has at the bottom of
+the window, with the same icons and the same Autoplay toggle beside them. **Previous** goes back to
+the video you came from, **Next** takes the first one under Up next, and the toggle decides whether a
+video that ends starts the next one by itself.
+
+**The channel.** The video's own row shows the channel: a circle with its first letter, the name —
+which opens the channel on youtube.com — and how many people follow it.
+
 **Video or Audio only.** The switch under the player picks which. *Video* shows the picture and stops
 when the phone locks or you leave the page. *Audio only* is the one to choose for listening with the
 screen off: it keeps playing, and the lock screen shows the video with play, pause and skip.
@@ -167,9 +176,11 @@ Paste a Link, at full quality, with its cover and tags. It disappears for anythi
 played here, so a live stream gets no button. After you press it the line under the search box says
 so, and the file arrives in your Music folder like any other download.
 
-**Sharing one.** **Copy link** puts the ordinary `youtu.be` link on the clipboard, and **Share**
-opens the share sheet on a phone, so the video goes to Messages, Mail or anywhere else. **YouTube**
-opens the same video on youtube.com in a new tab, for the comments and the like button.
+**Sharing one.** The row of round buttons under the title works the way YouTube's does. **Share**
+opens the share sheet on a phone, so the video goes to Messages, Mail or anywhere else, and copies
+the link on a computer where there is no sheet. **Copy link** puts the ordinary `youtu.be` link on the
+clipboard. **YouTube** opens the same video on youtube.com in a new tab, for the comments and the
+like button.
 
 **Picking the picture size.** Next to the player are **480p** and **720p**. The small one arrives
 quickly and the tall one is sharper; both are merged on the Mac the first time you play a video, so
