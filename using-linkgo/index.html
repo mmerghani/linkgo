@@ -587,6 +587,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#watching-youtube-without-downloading" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Watching YouTube without downloading
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#channels-iptv-lists" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3099,6 +3110,30 @@ list the play order, so next, previous and repeat walk the playlist rather than 
 click any library row to go back to the library order.</p>
 <p>Playlists store file paths, not copies. Renaming or deleting a file therefore leaves an entry pointing
 at the old path; it is skipped when the playlist plays, and shows as "not in the library" in the list.</p>
+<h2 id="watching-youtube-without-downloading">Watching YouTube without downloading<a class="headerlink" href="#watching-youtube-without-downloading" title="Permanent link">¤</a></h2>
+<p>The <strong>Watch</strong> tab searches YouTube and plays what you find, so you can check a video before you keep
+it — or just listen, without filling the Music folder.</p>
+<p>Search by name, or paste a video link straight into the box. Each result shows its picture, channel,
+time and view count. Press one and it plays on the page, with the title, channel, views and date
+under it and YouTube's own suggestions down the side under <strong>Up next</strong>. When a video ends the first
+suggestion starts, the way it does on YouTube.</p>
+<p><strong>Video or Audio only.</strong> The switch under the player picks which. <em>Video</em> shows the picture and stops
+when the phone locks or you leave the page. <em>Audio only</em> is the one to choose for listening with the
+screen off: it keeps playing, and the lock screen shows the video with play, pause and skip.</p>
+<p><strong>What happens behind the scenes.</strong> Nothing is saved to your library. <code>yt-dlp</code> asks YouTube for the
+sound, and Linkgo passes it through to the page — that part is instant. The picture is different:
+YouTube no longer serves a ready-made video file, only separate sound and picture tracks, so Linkgo
+merges them on the Mac into a temporary file the first time you press play. That is the few seconds
+of <em>Preparing the picture</em> — and it is why the picture can be scrubbed, paused and put in picture in
+picture once it starts. The file lives in <code>/tmp/linkgo-watch</code>; nothing older than six hours is kept,
+and the cleanup happens the next time you play a picture. None of it is in your library or in your
+playlists.</p>
+<p><strong>Limits worth knowing.</strong> The Mac must be awake and on the network, because it is the one fetching
+and passing the stream. The picture is capped at 480p to keep the wait short — use <strong>Download</strong> for a
+full-quality copy. Live streams, videos that need a signed-in account, and films with copy protection
+will not play. And this is the part of Linkgo that YouTube's terms do not allow; the downloader sits
+in the same place, so treat the tab as a private convenience and keep <code>yt-dlp</code> up to date if a video
+suddenly refuses to play.</p>
 <h2 id="channels-iptv-lists">Channels (IPTV lists)<a class="headerlink" href="#channels-iptv-lists" title="Permanent link">¤</a></h2>
 <p><strong>Channels</strong> — the third tab, beside <strong>Paste a Link</strong> and <strong>Record a Tab</strong> — takes a link to an <code>.m3u</code>
 or <code>.m3u8</code> playlist — or to a JSON feed of the same channels — and lays it out as a screen of its own: a rail of
