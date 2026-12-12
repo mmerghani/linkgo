@@ -91,7 +91,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "125"
+UI_VERSION = "126"
 
 
 # --------------------------------------------------------------------------- #
@@ -102,6 +102,7 @@ _cache: Dict[str, dict] = {}
 _cache_lock = threading.Lock()
 _scan_lock = threading.Lock()
 SETTINGS_PATH = Path.home() / "Library" / "Application Support" / "Linkgo" / "settings.json"
+COOKIES_FILE = SETTINGS_PATH.parent / "cookies.txt"
 COVER_CACHE = Path.home() / "Library" / "Application Support" / "Linkgo" / "covers"
 COVER_LOCK = threading.Lock()
 
@@ -688,12 +689,18 @@ def build_command(job: Job) -> List[str]:
         "--embed-thumbnail",
         "-o",
         str(MUSIC_ROOT / "%(title)s.%(ext)s"),
-    ]
+    ] + _ytdlp_auth_args()
     # A photo post has no video file to fetch, so either mode keeps its sound
     # (tagged, with its cover art) rather than failing on a video format.
     if job.mode == "audio" or url != job.url:
         return command + ["-x", "--audio-format", "mp3", "--audio-quality", "0"]
-    return command + ["-f", "bv*+ba/b", "--merge-output-format", "mp4"]
+    # Safari and QuickTime play H.264 with AAC; AV1 and Opus do not always play.
+    return command + [
+        "-f",
+        "bv*[vcodec^=avc1]+ba[acodec^=mp4a]/bv*[vcodec^=avc1]+ba/b",
+        "--merge-output-format",
+        "mp4",
+    ]
 
 
 # Pictures live in one folder — ~/Pictures/Linkgo — rather than a tree of site
@@ -4072,12 +4079,35 @@ def watch_id(value: str) -> str:
     raise HTTPException(status_code=400, detail="That is not a YouTube video.")
 
 
+def _ytdlp_auth_args() -> List[str]:
+    """YouTube now asks for a sign-in; use the cookies kept for Linkgo."""
+    if COOKIES_FILE.exists():
+        return ["--cookies", str(COOKIES_FILE)]
+    return ["--cookies-from-browser", "safari"]
+
+
+def _ytdlp_reason(text: str, fallback: str) -> str:
+    """The last line yt-dlp wrote, in words a person can act on."""
+    lines = [line for line in (text or "").splitlines() if line.strip()]
+    reason = lines[-1].replace("ERROR: ", "") if lines else fallback
+    if "Sign in to confirm" in reason:
+        return "YouTube wants a sign-in. Open YouTube in Safari, sign in, then try again."
+    if "This video is unavailable" in reason or "Video unavailable" in reason:
+        return "That video is not available on YouTube."
+    if "Private video" in reason:
+        return "That video is private."
+    if "age-restricted" in reason or "Sign in to confirm your age" in reason:
+        return "That video needs an age check. Sign in at youtube.com in Safari, then try again."
+    return reason
+
+
 def _ytdlp_json(args: List[str], timeout: int = 90) -> dict:
     """yt-dlp as a source of facts: one JSON document for the arguments."""
     command = _tool("yt-dlp") + [
         "--no-warnings",
         "--no-playlist",
         "--ignore-errors",
+        *_ytdlp_auth_args(),
         "-J",
     ] + args
     try:
@@ -4087,8 +4117,7 @@ def _ytdlp_json(args: List[str], timeout: int = 90) -> dict:
     except OSError as exc:
         raise HTTPException(status_code=500, detail=f"yt-dlp could not start: {exc}") from exc
     if done.returncode != 0 or not (done.stdout or "").strip():
-        lines = [line for line in (done.stderr or "").splitlines() if line.strip()]
-        reason = lines[-1].replace("ERROR: ", "") if lines else "it gave no answer"
+        reason = _ytdlp_reason(done.stderr or "", "it gave no answer")
         raise HTTPException(status_code=502, detail=f"YouTube could not be read: {reason}")
     try:
         return json.loads(done.stdout)
@@ -4370,6 +4399,9 @@ def _watch_sweep() -> None:
                 part.unlink(missing_ok=True)
     except OSError:
         pass
+    for marker in WATCH_DIR.glob("*.mp4.h264"):
+        if not marker.with_name(marker.name[:-5]).exists():
+            marker.unlink(missing_ok=True)
     for index, item in enumerate(files):
         try:
             size = item.stat().st_size
@@ -4399,13 +4431,47 @@ WATCH_LOCKS: dict = {}
 WATCH_LOCKS_GUARD = threading.Lock()
 
 
+def _watch_codec_ok(target: Path) -> bool:
+    """True when the picture is H.264, which Safari on every device can play."""
+    probe = shutil.which("ffprobe")
+    if not probe:
+        ffmpeg = shutil.which("ffmpeg")
+        if ffmpeg:
+            probe = str(Path(ffmpeg).with_name("ffprobe"))
+    if not probe or not Path(probe).exists():
+        return False
+    try:
+        done = subprocess.run(
+            [probe, "-v", "error", "-select_streams", "v:0",
+             "-show_entries", "stream=codec_name", "-of", "csv=p=0", str(target)],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return (done.stdout or "").strip().lower() == "h264"
+
+
 def _watch_ready(target: Path) -> bool:
     """yt-dlp renames its output only when the merge is finished, so a file is whole."""
     try:
         stat = target.stat()
     except OSError:
         return False
-    return stat.st_size > 0 and time.time() - stat.st_mtime < WATCH_CACHE_TTL
+    if stat.st_size <= 0 or time.time() - stat.st_mtime >= WATCH_CACHE_TTL:
+        return False
+    marker = target.with_name(target.name + ".h264")
+    if marker.exists():
+        return True
+    # Pictures made before this release may be AV1 or VP9; those must be remade.
+    if not _watch_codec_ok(target):
+        return False
+    try:
+        marker.touch()
+    except OSError:
+        pass
+    return True
 
 
 def _watch_lock(target: Path) -> threading.Lock:
@@ -4483,18 +4549,25 @@ def _watch_file(vid: str, height: str = "auto") -> Path:
 
 
 def _watch_merge(vid: str, tall: int, target: Path) -> Path:
+    # Safari plays H.264 on every iPhone and Mac; AV1 and VP9 do not always play.
     command = _tool("yt-dlp") + [
         f"https://www.youtube.com/watch?v={vid}",
-        # Two sizes only: the small one arrives quickly, the tall one is worth the wait.
+        # A picture Safari can decode, with the sound that goes with it.
         "-f",
-        f"bv*[height<={tall}][ext=mp4]+ba[ext=m4a]/bv*[height<={tall}]+ba/b[ext=mp4]/b",
+        f"bv*[height<={tall}][vcodec^=avc1]+ba[acodec^=mp4a]/"
+        f"bv*[height<={tall}][vcodec^=avc1]+ba/"
+        f"bv*[vcodec^=avc1]+ba[acodec^=mp4a]/"
+        f"bv*[vcodec^=avc1]+ba",
         "--merge-output-format",
         "mp4",
         "--no-playlist",
         "--no-warnings",
         "-o",
         str(target),
-    ]
+    ] + _ytdlp_auth_args()
+    # An older picture may use a format this browser cannot play; make it again.
+    target.unlink(missing_ok=True)
+    target.with_name(target.name + ".h264").unlink(missing_ok=True)
     try:
         done = subprocess.run(command, capture_output=True, text=True, timeout=900)
     except subprocess.TimeoutExpired as exc:
@@ -4504,9 +4577,9 @@ def _watch_merge(vid: str, tall: int, target: Path) -> Path:
     except OSError as exc:
         raise HTTPException(status_code=500, detail=f"yt-dlp could not start: {exc}") from exc
     if not target.exists():
-        lines = [line for line in (done.stderr or "").splitlines() if line.strip()]
-        reason = lines[-1].replace("ERROR: ", "") if lines else "yt-dlp gave no answer"
+        reason = _ytdlp_reason(done.stderr or "", "yt-dlp gave no answer")
         raise HTTPException(status_code=502, detail=f"The picture could not be prepared: {reason}")
+    target.with_name(target.name + ".h264").touch()
     return target
 
 
@@ -4544,7 +4617,7 @@ def _watch_hls_url(vid: str) -> str:
                     "--no-warnings",
                     "--write-pages",
                     "-F",
-                ]
+                ] + _ytdlp_auth_args()
                 subprocess.run(command, cwd=folder, capture_output=True, text=True, timeout=30)
                 for page in Path(folder).glob("*youtubei_v1_player*.dump"):
                     text = page.read_text("utf-8", errors="replace")

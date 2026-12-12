@@ -186,6 +186,24 @@ joined long-mix file. If that fast stream cannot start, Linkgo prepares the join
 YouTube can change the fast link, so the joined file stays as the safe way. Chrome always uses the
 joined file, and videos under 30 minutes are unchanged.
 
+**If YouTube asks you to sign in.** YouTube can ask Linkgo to prove it is not a robot. Linkgo uses
+the YouTube sign-in from Safari. Sign in at youtube.com in Safari, then play the video again. The
+cookies stay on this Mac in `~/Library/Application Support/Linkgo/cookies.txt`; nothing is shared.
+If YouTube asks again later, sign in at youtube.com in Safari, remove that file, and restart Linkgo so
+it copies the new sign-in. If it still asks, make the file again in Terminal:
+
+```sh
+"$HOME/Library/Application Support/Linkgo/app/.venv/bin/yt-dlp" \
+  --cookies-from-browser safari \
+  --cookies "$HOME/Library/Application Support/Linkgo/cookies.txt" \
+  -F "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+```
+
+**A picture Safari can play.** The saved picture is H.264 now. Some older saved pictures used a
+newer format that Safari on the iPhone and the Mac cannot play. Linkgo makes those again in H.264
+the next time you play them; that first play can take a few seconds longer. Older pictures that are
+already H.264 stay as they are.
+
 **Seeing and clearing the temporary files.** **Temporary files**, just under the search box, shows
 what waits in `/tmp/linkgo-watch`: the picture, title, size and age of each file, and how much room
 the folder takes. **Delete** removes one file; **Delete all** empties the folder. Linkgo also clears
@@ -194,7 +212,7 @@ this is only for when you want it gone now. A deleted file is made again the nex
 video.
 
 **Keeping one.** The **Download** button under the player sends the video to the same job queue as
-Paste a Link, at full quality, with its cover and tags. It disappears for anything that cannot be
+Paste a Link, in a format the Mac and the iPhone can play, with its cover and tags. It disappears for anything that cannot be
 played here, so a live stream gets no button. After you press it the line under the search box says
 so, and the file arrives in your Music folder like any other download.
 

@@ -734,6 +734,7 @@ const watchState = {
   fastBlocked: false,
   fastPending: false,
   fastId: null,
+  fastFallback: false,
 };
 
 function currentMedia() {
@@ -1278,6 +1279,7 @@ async function watchOpen(id, duration = null) {
   watchState.fastBlocked = false;
   watchState.fastPending = false;
   watchState.fastId = null;
+  watchState.fastFallback = false;
   watchState.loading = true;
   pauseWatch();
   wDownload.hidden = true;
@@ -1346,7 +1348,17 @@ async function watchOpen(id, duration = null) {
       watchSay("No suggestions for this video.");
     }
   } catch (error) {
-    if (token === wOpenToken) watchSay(error.message || "That video could not be opened.", true);
+    if (token === wOpenToken) {
+      // The old picture must not speak over YouTube's own reason.
+      watchState.active = false;
+      wVideo.pause();
+      wVideo.removeAttribute("src");
+      wVideo.load();
+      wAudio.pause();
+      wAudio.removeAttribute("src");
+      wAudio.load();
+      watchSay(error.message || "That video could not be opened.", true);
+    }
   } finally {
     if (token === wOpenToken) watchState.loading = false;
   }
@@ -1403,6 +1415,7 @@ function pointWatchAt(id) {
   }
   watchState.fastPending = false;
   watchState.fastId = null;
+  watchState.fastFallback = false;
   other.pause();
   other.removeAttribute("src");
   other.load();
@@ -1440,10 +1453,15 @@ wVideo.addEventListener("error", () => {
   watchState.fastPending = false;
   watchState.fastId = null;
   watchState.fastBlocked = true;
+  watchState.fastFallback = true;
   wVideo.src = `/api/watch/file?id=${encodeURIComponent(id)}`;
   wVideo.load();
   wVideo.play().catch(() => showWatchPlay(true));
   watchSay("Fast start did not work. Preparing the picture — a few seconds.", true);
+  // This same error event must not also say that the picture failed.
+  setTimeout(() => {
+    watchState.fastFallback = false;
+  }, 0);
 });
 
 function playWatch() {
@@ -1572,7 +1590,7 @@ function paintWatchSession(item) {
   }
 }
 
-/* Keeps the video at full quality, through the same job queue as Paste a Link. */
+/* Keeps the video in a format Safari can play, through the same job queue as Paste a Link. */
 function paintWatchJob() {
   if (!watchState.jobId) return;
   const job = (state.jobs || []).find((entry) => entry.id === watchState.jobId);
@@ -1731,7 +1749,8 @@ wVideo.addEventListener("loadeddata", () => {
 });
 
 wVideo.addEventListener("error", () => {
-  if (watchState.active) watchSay("That picture could not be played.", true);
+  if (!watchState.active || watchState.loading || watchState.fastFallback) return;
+  watchSay("That picture could not be played.", true);
 });
 
 /* Coming back to the tab and pressing play on the element itself must hand the
