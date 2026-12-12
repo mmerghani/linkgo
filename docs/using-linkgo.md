@@ -142,9 +142,9 @@ at the old path; it is skipped when the playlist plays, and shows as "not in the
 The **Watch** tab searches YouTube and plays what you find, so you can check a video before you keep
 it — or just listen, without filling the Music folder.
 
-The tab is its own room: when you move to Paste a Link, Record a Tab, Channels or Images, the player
-and Up next go away with it, and they are back when you return to Watch. Nothing from YouTube is
-left sitting beside your library.
+The tab is its own room: when you move to Paste a Link, Record a Tab, Channels or Images, the sound
+stops and the player and Up next go away with the tab. They are back when you return to Watch.
+Nothing from YouTube is left beside your library, in sight or in sound.
 
 Search by name, or paste a video link straight into the box. Each result shows its picture, channel,
 time and view count. Press one and it plays on the page, with the title, channel, views and date

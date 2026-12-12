@@ -922,6 +922,12 @@ function watchPlayer() {
   return watchState.mode === "audio" ? wAudio : wVideo;
 }
 
+/* The Watch tab is the player's room. A video that finishes loading after the
+   tab was left must not start its sound on Paste a Link or anywhere else. */
+function watchIsOpen() {
+  return document.body.classList.contains("watch-mode");
+}
+
 function pauseWatch() {
   wVideo.pause();
   wAudio.pause();
@@ -1190,6 +1196,18 @@ function playWatch() {
   audioEl.pause();
   videoEl.pause();
   const { element, restarted } = pointWatchAt(item.id);
+  // The answer can arrive after the tab was left. Prepare the picture, but keep
+  // it quiet: the tab that is open now is not the player, and the video waits
+  // for the next press of Play after you come back to Watch.
+  if (!watchIsOpen()) {
+    wPlayButton.disabled = false;
+    watchState.active = false;
+    paintWatchPlay();
+    paintWatchClock();
+    paintSessionState();
+    return;
+  }
+  wPlayButton.disabled = false;
   if (!audioOnly && (restarted || element.readyState < 2)) {
     watchSay(`Preparing the ${watchState.height}p picture — a few seconds the first time.`);
   }
@@ -3146,6 +3164,7 @@ surfaceTabs.forEach((tab) => {
     if (tab.dataset.surface !== "watch") {
       pauseWatch();
       watchState.active = false;
+      paintSessionState();
     }
     showSurface(tab.dataset.surface);
   });
