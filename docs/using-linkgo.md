@@ -145,7 +145,8 @@ it — or just listen, without filling the Music folder.
 Search by name, or paste a video link straight into the box. Each result shows its picture, channel,
 time and view count. Press one and it plays on the page, with the title, channel, views and date
 under it and YouTube's own suggestions down the side under **Up next**. When a video ends the first
-suggestion starts, the way it does on YouTube.
+suggestion starts, the way it does on YouTube — **Autoplay** under the player turns that off, and the
+choice stays on this device.
 
 **Video or Audio only.** The switch under the player picks which. *Video* shows the picture and stops
 when the phone locks or you leave the page. *Audio only* is the one to choose for listening with the
@@ -164,6 +165,10 @@ playlists.
 Paste a Link, at full quality, with its cover and tags. It disappears for anything that cannot be
 played here, so a live stream gets no button. After you press it the line under the search box says
 so, and the file arrives in your Music folder like any other download.
+
+**Sharing one.** **Copy link** puts the ordinary `youtu.be` link on the clipboard, and **Share**
+opens the share sheet on a phone, so the video goes to Messages, Mail or anywhere else. **YouTube**
+opens the same video on youtube.com in a new tab, for the comments and the like button.
 
 **Picking the picture size.** Next to the player are **480p** and **720p**. The small one arrives
 quickly and the tall one is sharper; both are merged on the Mac the first time you play a video, so

@@ -720,6 +720,7 @@ const watchState = {
   active: false,
   mode: "video",
   height: 480,
+  autoplay: true,
   item: null,
   related: [],
   // The one download started from Watch, so its progress can be shown here and
@@ -838,7 +839,13 @@ const wDesc = $("w-desc");
 const wVideo = $("w-player");
 const wAudio = $("w-audio");
 const wDownload = $("w-download");
+const wCopy = $("w-copy");
+const wShare = $("w-share");
+const wOpen = $("w-open");
+const wAutoplay = $("w-autoplay");
+const wBigPlay = $("w-bigplay");
 const WATCH_HEIGHT_KEY = "linkgo.watch.height";
+const WATCH_AUTOPLAY_KEY = "linkgo.watch.autoplay";
 
 function paintWatchHeight() {
   document.querySelectorAll("[data-w-height]").forEach((button) => {
@@ -862,6 +869,38 @@ function readWatchHeight() {
 watchState.height = readWatchHeight();
 paintWatchHeight();
 
+function readWatchAutoplay() {
+  try {
+    return localStorage.getItem(WATCH_AUTOPLAY_KEY) !== "off";
+  } catch (err) {
+    return true; // storage can be off; the next video still follows this one
+  }
+}
+
+function paintWatchAutoplay() {
+  wAutoplay.textContent = watchState.autoplay ? "Autoplay on" : "Autoplay off";
+  wAutoplay.setAttribute("aria-pressed", String(Boolean(watchState.autoplay)));
+}
+
+function setWatchAutoplay(on) {
+  watchState.autoplay = Boolean(on);
+  try {
+    localStorage.setItem(WATCH_AUTOPLAY_KEY, watchState.autoplay ? "on" : "off");
+  } catch (err) {
+    /* storage can be off, and the choice still holds for this visit */
+  }
+  paintWatchAutoplay();
+  watchSay(
+    watchState.autoplay
+      ? "The next video starts by itself."
+      : "The next video waits for you."
+  );
+}
+
+watchState.autoplay = readWatchAutoplay();
+paintWatchAutoplay();
+wShare.hidden = !("share" in navigator);
+
 let wLastTime = 0;
 let wWrapToken = 0;
 let wWrapHandled = -1;
@@ -874,6 +913,20 @@ function watchPlayer() {
 function pauseWatch() {
   wVideo.pause();
   wAudio.pause();
+}
+
+/* Let go of the stream. A video that cannot be played must not stay the one the
+   transport and the lock screen point at, and its late error must not shout over
+   the reason it was refused. */
+function clearWatchStream() {
+  [wVideo, wAudio].forEach((element) => {
+    element.pause();
+    element.removeAttribute("src");
+    element.load();
+  });
+  wWrapToken += 1;
+  watchState.active = false;
+  paintSessionState();
 }
 
 function watchSay(text, isError = false) {
@@ -980,12 +1033,17 @@ async function watchOpen(id) {
   watchSay("Getting the stream from YouTube…");
   audioEl.pause();
   videoEl.pause();
+  // The tap that chose this video starts the bytes at once: a phone blocks a
+  // play() that waits for the metadata below. A pasted link waits for the id the
+  // server makes of it, so the player is never pointed at the raw address.
+  if (/^[A-Za-z0-9_-]{11}$/.test(id)) openWatchStream(id);
   try {
     const response = await fetch(`/api/watch/item?id=${encodeURIComponent(id)}`);
     const data = await response.json().catch(() => ({}));
     if (token !== wOpenToken) return;
     if (!response.ok) throw new Error(data.detail || "That video could not be opened.");
     watchState.item = data;
+    wOpen.href = `https://www.youtube.com/watch?v=${encodeURIComponent(data.id || id)}`;
     watchState.jobId = null;
     watchState.jobVideoId = null;
     wDownload.textContent = "Download";
@@ -1014,11 +1072,56 @@ async function watchOpen(id) {
   }
 }
 
+function watchSource(id) {
+  return watchState.mode === "audio"
+    ? `/api/watch/stream?id=${encodeURIComponent(id)}&kind=audio`
+    : `/api/watch/file?id=${encodeURIComponent(id)}&height=${watchState.height}`;
+}
+
+/* A phone refuses a play() that comes after a network wait. When that happens
+   the page shows one big button instead of saying nothing. */
+function showWatchPlay(on) {
+  wBigPlay.hidden = !on;
+}
+
+/* Aim the player at one video. Answers the element and whether the source is
+   new, so the caller can tell a fresh start from the same stream again. */
+function pointWatchAt(id) {
+  const audioOnly = watchState.mode === "audio";
+  const element = watchPlayer();
+  const source = watchSource(id);
+  const other = audioOnly ? wVideo : wAudio;
+  if (element.getAttribute("src") === source) {
+    other.pause();
+    return { element, restarted: false };
+  }
+  other.pause();
+  other.removeAttribute("src");
+  other.load();
+  wVideo.hidden = audioOnly;
+  wAudio.hidden = !audioOnly;
+  element.src = source;
+  wLastTime = 0;
+  wWrapHandled = -1;
+  wWrapToken += 1;
+  return { element, restarted: true };
+}
+
+/* Start a stream now, inside the tap that chose it, before any await. */
+function openWatchStream(id) {
+  const { element } = pointWatchAt(id);
+  watchState.active = true;
+  element.play().then(() => showWatchPlay(false)).catch(() => showWatchPlay(true));
+  paintSessionState();
+}
+
 function playWatch() {
   const item = watchState.item;
   if (!item) return;
   const audioOnly = watchState.mode === "audio";
   if (audioOnly ? !item.audio : !item.video) {
+    clearWatchStream();
+    showWatchPlay(false);
     watchSay(
       item.live
         ? "A live stream cannot be played or kept here."
@@ -1029,26 +1132,14 @@ function playWatch() {
   }
   audioEl.pause();
   videoEl.pause();
-  const element = watchPlayer();
-  const other = audioOnly ? wVideo : wAudio;
-  other.pause();
-  other.removeAttribute("src");
-  other.load();
-  wVideo.hidden = audioOnly;
-  wAudio.hidden = !audioOnly;
-  element.src = audioOnly
-    ? `/api/watch/stream?id=${encodeURIComponent(item.id)}&kind=audio`
-    : `/api/watch/file?id=${encodeURIComponent(item.id)}&height=${watchState.height}`;
-  if (!audioOnly) {
+  const { element, restarted } = pointWatchAt(item.id);
+  if (!audioOnly && (restarted || element.readyState < 2)) {
     watchSay(`Preparing the ${watchState.height}p picture — a few seconds the first time.`);
   }
-  wLastTime = 0;
-  wWrapHandled = -1;
-  wWrapToken += 1;
   watchState.active = true;
-  element.play().catch(() => {
-    watchSay("Press play to start it.");
-  });
+  if (restarted || element.paused) {
+    element.play().then(() => showWatchPlay(false)).catch(() => showWatchPlay(true));
+  }
   paintSessionState();
 }
 
@@ -1111,10 +1202,24 @@ function renderWatchNext(items) {
   items.forEach((item) => wNextList.append(watchRow(item, (pick) => watchOpen(pick.id))));
 }
 
-function watchNext() {
+/* Move to the first suggested video. `automatic` is true when the last one
+   ended, and then the Autoplay switch decides. */
+function watchAdvance(automatic) {
+  if (!watchState.item) return;
   const queue = watchState.related || [];
-  if (!queue.length) return;
+  if (!queue.length) {
+    if (automatic) watchSay("That was the last one.");
+    return;
+  }
+  if (automatic && !watchState.autoplay) {
+    watchSay("Autoplay is off, so the next one waits.");
+    return;
+  }
   watchOpen(queue[0].id);
+}
+
+function watchNext() {
+  watchAdvance(false);
 }
 
 function paintWatchSession(item) {
@@ -1196,7 +1301,82 @@ async function watchDownload() {
   }
 }
 
+function watchLink(item) {
+  return item && item.id ? `https://youtu.be/${item.id}` : "";
+}
+
+/* The modern clipboard first, the old selection trick second: a page that is
+   not in front, or an older Safari, still gets the link copied. */
+async function writeClipboard(text) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (err) {
+    /* the page may not be in front; try the old way */
+  }
+  try {
+    const box = document.createElement("textarea");
+    box.value = text;
+    box.setAttribute("readonly", "");
+    box.style.position = "fixed";
+    box.style.top = "0";
+    box.style.opacity = "0";
+    document.body.append(box);
+    box.select();
+    box.setSelectionRange(0, text.length);
+    const copied = document.execCommand("copy");
+    box.remove();
+    return copied;
+  } catch (err) {
+    return false;
+  }
+}
+
+async function copyWatchLink() {
+  const item = watchState.item;
+  if (!item) return;
+  const link = watchLink(item);
+  if (await writeClipboard(link)) {
+    watchSay("Link copied.");
+    return;
+  }
+  watchSay(`Copy this link: ${link}`);
+}
+
+async function shareWatch() {
+  const item = watchState.item;
+  if (!item) return;
+  const link = watchLink(item);
+  if (!navigator.share) {
+    copyWatchLink();
+    return;
+  }
+  try {
+    await navigator.share({ title: item.title || "YouTube", text: item.title || "", url: link });
+    watchSay("");
+  } catch (err) {
+    if (err && err.name === "AbortError") return; // the sheet was dismissed
+    copyWatchLink();
+  }
+}
+
 wDownload.addEventListener("click", watchDownload);
+wCopy.addEventListener("click", copyWatchLink);
+wShare.addEventListener("click", shareWatch);
+wAutoplay.addEventListener("click", () => setWatchAutoplay(!watchState.autoplay));
+wBigPlay.addEventListener("click", () => {
+  const element = watchPlayer();
+  showWatchPlay(false);
+  element.play().catch(() => {
+    element.load();
+    element.play().catch(() => {
+      showWatchPlay(true);
+      watchSay("This browser will not start the sound. Try Audio only.", true);
+    });
+  });
+});
 
 wForm.addEventListener("submit", (event) => {
   event.preventDefault();
@@ -1212,9 +1392,11 @@ document.querySelectorAll("[data-w-height]").forEach((button) => {
 });
 
 wVideo.addEventListener("ended", () => {
-  // A locked phone or another tab must not set the Mac merging the next picture.
-  if (!watchState.item || document.hidden) return;
-  watchNext();
+  // With the page away the Mac must not merge the next picture. The sound of the
+  // next video needs no merge, so Audio only keeps moving while the phone sleeps.
+  if (!watchState.item) return;
+  if (document.hidden && watchState.mode === "video") return;
+  watchAdvance(true);
 });
 
 wVideo.addEventListener("loadeddata", () => {
@@ -1229,12 +1411,14 @@ wVideo.addEventListener("error", () => {
 /* Coming back to the tab and pressing play on the element itself must hand the
    transport and the lock screen back to the watch player, not leave them stale. */
 wVideo.addEventListener("play", () => {
+  showWatchPlay(false);
   watchState.active = true;
   if (!wAudio.paused) wAudio.pause();
   paintSessionState();
 });
 
 wAudio.addEventListener("play", () => {
+  showWatchPlay(false);
   watchState.active = true;
   if (!wVideo.paused) wVideo.pause();
   paintSessionState();
@@ -1248,7 +1432,7 @@ wAudio.addEventListener("timeupdate", () => {
   if (span > 1 && !wAudio.paused && wLastTime > span - 1.2 && wAudio.currentTime < 1.2) {
     if (wWrapHandled !== wWrapToken) {
       wWrapHandled = wWrapToken;
-      watchNext();
+      watchAdvance(true);
     }
     return;
   }
@@ -2797,7 +2981,12 @@ function showSurface(name) {
   // The Images tab is about pictures only: the library and its panels leave the
   // page while it is open, exactly as they do on the Channels tab.
   document.body.classList.toggle("images-mode", target === "images");
+  const wasWatch = document.body.classList.contains("watch-mode");
   document.body.classList.toggle("watch-mode", target === "watch");
+  // Leaving Watch from far down the page left the library out of sight on a
+  // phone until a reload, and coming back landed in the middle of the list.
+  // Both ways in and out start at the top.
+  if (wasWatch !== (target === "watch")) window.scrollTo(0, 0);
   surfaceTabs.forEach((tab) => {
     const on = tab.dataset.surface === target;
     tab.classList.toggle("is-on", on);

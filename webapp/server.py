@@ -90,7 +90,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "113"
+UI_VERSION = "114"
 
 
 # --------------------------------------------------------------------------- #
@@ -4142,13 +4142,33 @@ def _watch_streams(info: dict) -> dict:
     }
 
 
+WATCH_INFO_LOCKS: dict = {}
+WATCH_INFO_GUARD = threading.Lock()
+
+
 def _watch_info(vid: str, fresh: bool = False) -> dict:
-    """Facts and stream addresses for one video, kept for a few hours."""
+    """Facts and stream addresses for one video, kept for a few hours.
+
+    The first play asks for the same video twice at once — the player starts the
+    bytes and the page asks for the title — so both share one run of yt-dlp.
+    """
     now = time.time()
     kept = WATCH_CACHE.get(vid)
     if kept and not fresh and now - kept["at"] < WATCH_CACHE_TTL:
         return kept["data"]
 
+    with WATCH_INFO_GUARD:
+        lock = WATCH_INFO_LOCKS.setdefault(vid, threading.Lock())
+    with lock:
+        now = time.time()
+        kept = WATCH_CACHE.get(vid)
+        if kept and not fresh and now - kept["at"] < WATCH_CACHE_TTL:
+            return kept["data"]
+        return _watch_resolve(vid, now)
+
+
+def _watch_resolve(vid: str, now: float) -> dict:
+    """One run of yt-dlp, and a few hours of use out of the answer."""
     info = _ytdlp_json([f"https://www.youtube.com/watch?v={vid}"])
     streams = _watch_streams(info)
     urls = streams.pop("_urls")
@@ -4293,6 +4313,15 @@ def _watch_sweep() -> None:
         return
     total = 0
     now = time.time()
+    # A merge that was killed leaves half a file behind, and the sweeper above
+    # only looks at finished pictures. Old halves go on time alone, so a merge
+    # that is still writing keeps its own part.
+    try:
+        for part in WATCH_DIR.glob("*.part"):
+            if now - part.stat().st_mtime > 6 * 60 * 60:
+                part.unlink(missing_ok=True)
+    except OSError:
+        pass
     for index, item in enumerate(files):
         try:
             size = item.stat().st_size
@@ -4333,6 +4362,12 @@ def _watch_file(vid: str, height: int = 480) -> Path:
     target = WATCH_DIR / f"{vid}-{tall}.mp4"
     if _watch_ready(target):
         return target
+
+    # A live stream has no end to merge to. Refuse it before yt-dlp starts, so a
+    # tap on one never sets the Mac downloading for quarter of an hour.
+    info = _watch_info(vid)
+    if info.get("live") or not info.get("video"):
+        raise HTTPException(status_code=409, detail="That video has no picture to play.")
 
     WATCH_DIR.mkdir(parents=True, exist_ok=True)
     with _watch_lock(target):

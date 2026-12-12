@@ -147,6 +147,7 @@
       <div class="w-stage" id="w-stage">
         <video class="w-video" id="w-player" playsinline controls preload="none" aria-label="Video"></video>
         <audio class="w-audio" id="w-audio" controls preload="none" aria-label="Sound" hidden></audio>
+        <button class="w-bigplay" id="w-bigplay" type="button" hidden>Play</button>
       </div>
       <div class="w-info">
         <h2 class="w-title" id="w-title"></h2>
@@ -161,6 +162,10 @@
             <button class="w-mode" type="button" role="radio" aria-checked="false" data-w-height="720" title="Sharper, and slower the first time">720p</button>
           </span>
           <button class="primary w-download" id="w-download" type="button" aria-label="Download this video" hidden>Download</button>
+          <button class="w-ghost" id="w-copy" type="button">Copy link</button>
+          <button class="w-ghost" id="w-share" type="button" hidden>Share</button>
+          <a class="w-ghost" id="w-open" href="https://www.youtube.com" target="_blank" rel="noopener">YouTube</a>
+          <button class="w-ghost" id="w-autoplay" type="button" aria-pressed="true">Autoplay on</button>
           <span class="w-note" id="w-note">Audio only keeps playing when the phone locks.</span>
         </div>
         <p class="w-desc" id="w-desc"></p>
