@@ -727,6 +727,13 @@ const watchState = {
   // the same video cannot be queued twice by a second press.
   jobId: null,
   jobVideoId: null,
+  // A long mix in Safari can start from small pieces; this is the length the
+  // row already knew when the play began, so the choice happens inside the tap.
+  sourceDuration: null,
+  started: false,
+  fastBlocked: false,
+  fastPending: false,
+  fastId: null,
 };
 
 function currentMedia() {
@@ -1058,7 +1065,7 @@ function paintWatchLast() {
     wResults.innerHTML = "";
     wResults.hidden = false;
     wWatch.hidden = true;
-    items.forEach((item) => wResults.append(watchRow(item, (pick) => watchOpen(pick.id))));
+    items.forEach((item) => wResults.append(watchRow(item, (pick) => watchOpen(pick.id, pick.duration))));
     watchSay(query ? `Your last search: ${query}` : "Your last search.");
     return;
   }
@@ -1066,7 +1073,7 @@ function paintWatchLast() {
   if (!recent) return;
   wResults.innerHTML = "";
   wResults.hidden = false;
-  wResults.append(watchRow(recent, () => watchOpen(recent.id)));
+  wResults.append(watchRow(recent, () => watchOpen(recent.id, recent.duration)));
   watchSay("Your last video. Press it to play again.");
 }
 
@@ -1258,13 +1265,19 @@ function watchSearch(query) {
       }
       rememberWatchSearch(text, items);
       watchSay(`${items.length} videos`);
-      items.forEach((item) => wResults.append(watchRow(item, (pick) => watchOpen(pick.id))));
+      items.forEach((item) => wResults.append(watchRow(item, (pick) => watchOpen(pick.id, pick.duration))));
     })
     .catch((error) => watchSay(error.message || "Search failed.", true));
 }
 
-async function watchOpen(id) {
+async function watchOpen(id, duration = null) {
   const token = ++wOpenToken;
+  const seconds = Number(duration);
+  watchState.sourceDuration = Number.isFinite(seconds) && seconds > 0 ? seconds : null;
+  watchState.started = false;
+  watchState.fastBlocked = false;
+  watchState.fastPending = false;
+  watchState.fastId = null;
   watchState.loading = true;
   pauseWatch();
   wDownload.hidden = true;
@@ -1290,6 +1303,11 @@ async function watchOpen(id) {
     if (token !== wOpenToken) return;
     if (!response.ok) throw new Error(data.detail || "That video could not be opened.");
     watchState.item = data;
+    // A pasted link starts only after this answer, so its length can still pick
+    // the fast path. A row already started the bytes; leave its choice alone.
+    if (!watchState.started && !watchState.sourceDuration && Number(data.duration) > 0) {
+      watchState.sourceDuration = Number(data.duration);
+    }
     // A live stream cannot play here, so it must not be the video the tab
     // brings back on the next visit.
     if (data.video) rememberWatchVideo(data);
@@ -1334,10 +1352,35 @@ async function watchOpen(id) {
   }
 }
 
+const WATCH_LONG_MIX = 30 * 60;
+// Safari only, as the trial asks: Chromium here also answers "maybe" to HLS,
+// but it picks the smallest picture and is not the path this release tests.
+const WATCH_SAFARI =
+  /Safari\//.test(navigator.userAgent) &&
+  !/Chrome|Chromium|CriOS|Edg|OPR|FxiOS|Android/i.test(navigator.userAgent);
+const WATCH_HLS_OK = (() => {
+  if (!WATCH_SAFARI) return false;
+  try {
+    return wVideo.canPlayType("application/vnd.apple.mpegurl") !== "";
+  } catch (err) {
+    return false;
+  }
+})();
+
 function watchSource(id) {
-  return watchState.mode === "audio"
-    ? `/api/watch/stream?id=${encodeURIComponent(id)}&kind=audio`
-    : `/api/watch/file?id=${encodeURIComponent(id)}`;
+  if (watchState.mode === "audio") {
+    return `/api/watch/stream?id=${encodeURIComponent(id)}&kind=audio`;
+  }
+  // Only a long mix, only where the browser can play the list, and only until
+  // that list has failed once for this video.
+  if (
+    WATCH_HLS_OK &&
+    !watchState.fastBlocked &&
+    Number(watchState.sourceDuration) > WATCH_LONG_MIX
+  ) {
+    return `/api/watch/live?id=${encodeURIComponent(id)}`;
+  }
+  return `/api/watch/file?id=${encodeURIComponent(id)}`;
 }
 
 /* A phone refuses a play() that comes after a network wait. When that happens
@@ -1358,6 +1401,8 @@ function pointWatchAt(id) {
     other.pause();
     return { element, restarted: false };
   }
+  watchState.fastPending = false;
+  watchState.fastId = null;
   other.pause();
   other.removeAttribute("src");
   other.load();
@@ -1373,10 +1418,33 @@ function pointWatchAt(id) {
 /* Start a stream now, inside the tap that chose it, before any await. */
 function openWatchStream(id) {
   const { element } = pointWatchAt(id);
+  watchState.started = true;
   watchState.active = true;
+  const fast = (element.getAttribute("src") || "").includes("/api/watch/live");
+  watchState.fastPending = fast;
+  watchState.fastId = fast ? id : null;
   element.play().then(() => showWatchPlay(false)).catch(() => showWatchPlay(true));
   paintSessionState();
 }
+
+/* A fast list that the browser cannot play is a real error. Fall back once,
+   before the picture starts; a stream that already played is left alone. */
+wVideo.addEventListener("loadedmetadata", () => {
+  watchState.fastPending = false;
+});
+
+wVideo.addEventListener("error", () => {
+  if (!watchState.fastPending || !watchState.fastId) return;
+  if (!watchState.active || watchState.mode !== "video") return;
+  const id = watchState.fastId;
+  watchState.fastPending = false;
+  watchState.fastId = null;
+  watchState.fastBlocked = true;
+  wVideo.src = `/api/watch/file?id=${encodeURIComponent(id)}`;
+  wVideo.load();
+  wVideo.play().catch(() => showWatchPlay(true));
+  watchSay("Fast start did not work. Preparing the picture — a few seconds.", true);
+});
 
 function playWatch() {
   const item = watchState.item;
@@ -1404,8 +1472,14 @@ function playWatch() {
     paintSessionState();
     return;
   }
+  const fast = !audioOnly && (element.getAttribute("src") || "").includes("/api/watch/live");
+  if (fast && element.readyState === 0) {
+    // A pasted link starts here, after its answer; arm the same fallback.
+    watchState.fastPending = true;
+    watchState.fastId = item.id;
+  }
   if (!audioOnly && (restarted || element.readyState < 2)) {
-    watchSay("Preparing the picture — a few seconds the first time.");
+    watchSay(fast ? "Starting the picture…" : "Preparing the picture — a few seconds the first time.");
   }
   watchState.active = true;
   if (restarted || element.paused) {
@@ -1452,7 +1526,7 @@ function replayWatch(at, wasPlaying) {
 function renderWatchNext(items) {
   watchState.related = items.slice();
   wNextList.innerHTML = "";
-  items.forEach((item) => wNextList.append(watchRow(item, (pick) => watchOpen(pick.id))));
+  items.forEach((item) => wNextList.append(watchRow(item, (pick) => watchOpen(pick.id, pick.duration))));
   // YouTube names what follows at the top of the list; so does this.
   wNextNow.hidden = !items.length;
   wNextNow.textContent = items.length ? `Next: ${items[0].title || "the next video"}` : "";
@@ -1474,7 +1548,7 @@ function watchAdvance(automatic) {
     watchSay("Autoplay is off, so the next one waits.");
     return;
   }
-  watchOpen(queue[0].id);
+  watchOpen(queue[0].id, queue[0].duration);
 }
 
 

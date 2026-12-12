@@ -15,6 +15,7 @@ import hashlib
 import hmac
 import http.client
 import json
+import logging
 import mimetypes
 import os
 import queue
@@ -41,7 +42,7 @@ from typing import Dict, List, Optional
 import uvicorn
 import yaml
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -90,7 +91,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "124"
+UI_VERSION = "125"
 
 
 # --------------------------------------------------------------------------- #
@@ -4414,6 +4415,32 @@ def _watch_lock(target: Path) -> threading.Lock:
 
 
 WATCH_LONG_MIX = 30 * 60
+# A long mix can start from YouTube's own small pieces in Safari. The joined file
+# stays for Chrome, for short videos, and for every failure.
+WATCH_HLS_MAX_HEIGHT = 480
+WATCH_HLS_TTL = 30 * 60
+WATCH_HLS_CACHE: dict = {}
+WATCH_HLS_LOCKS: dict = {}
+WATCH_HLS_GUARD = threading.Lock()
+# Short local names for the signed YouTube addresses. The phone only ever sees
+# /api/watch/hls?u=<12 characters>, so a long list stays small.
+WATCH_HLS_URLS: dict = {}
+WATCH_HLS_KEYS: dict = {}
+WATCH_HLS_URL_TTL = 6 * 60 * 60
+WATCH_HLS_URL_LIMIT = 30000
+
+
+class _WatchHlsLogFilter(logging.Filter):
+    """A piece is fetched every few seconds; keep those lines out of the log."""
+
+    def filter(self, record):
+        try:
+            return "/api/watch/hls" not in record.getMessage()
+        except Exception:
+            return True
+
+
+logging.getLogger("uvicorn.access").addFilter(_WatchHlsLogFilter())
 
 
 def _watch_height(duration) -> int:
@@ -4487,6 +4514,219 @@ def _watch_merge(vid: str, tall: int, target: Path) -> Path:
 def watch_file(id: str, request: Request, height: str = "auto") -> Response:
     """The picture with its sound, as a file the player can seek in."""
     return _file_response(_watch_file(watch_id(id), height), request)
+
+
+def _watch_hls_url(vid: str) -> str:
+    """The HLS master address YouTube gave this video, or "".
+
+    yt-dlp's JSON keeps only the separate picture and sound addresses, so the
+    player answer is read from a page dump. That costs about 1.3 seconds and is
+    cached; the signed address lives for six hours.
+    """
+    now = time.time()
+    with WATCH_HLS_GUARD:
+        kept = WATCH_HLS_CACHE.get(vid)
+        if kept and now - kept[1] < kept[2]:
+            return kept[0]
+        lock = WATCH_HLS_LOCKS.setdefault(vid, threading.Lock())
+    with lock:
+        now = time.time()
+        with WATCH_HLS_GUARD:
+            kept = WATCH_HLS_CACHE.get(vid)
+            if kept and now - kept[1] < kept[2]:
+                return kept[0]
+        url = ""
+        try:
+            with tempfile.TemporaryDirectory(prefix="linkgo-hls-") as folder:
+                command = _tool("yt-dlp") + [
+                    f"https://www.youtube.com/watch?v={vid}",
+                    "--no-playlist",
+                    "--no-warnings",
+                    "--write-pages",
+                    "-F",
+                ]
+                subprocess.run(command, cwd=folder, capture_output=True, text=True, timeout=30)
+                for page in Path(folder).glob("*youtubei_v1_player*.dump"):
+                    text = page.read_text("utf-8", errors="replace")
+                    match = re.search(r'"hlsManifestUrl":"([^"]+)"', text)
+                    if match:
+                        url = match.group(1).replace("\\u0026", "&").replace("\\/", "/")
+                        break
+        except (OSError, subprocess.TimeoutExpired):
+            url = ""
+        with WATCH_HLS_GUARD:
+            WATCH_HLS_CACHE[vid] = (url, now, WATCH_HLS_TTL if url else 300)
+            if len(WATCH_HLS_CACHE) > 40:
+                for key in sorted(WATCH_HLS_CACHE, key=lambda key: WATCH_HLS_CACHE[key][1])[:20]:
+                    WATCH_HLS_CACHE.pop(key, None)
+        return url
+
+
+def _watch_hls_get(address: str) -> tuple:
+    """One list or one piece from YouTube, read by this Mac."""
+    request = urllib.request.Request(
+        address,
+        headers={
+            "User-Agent": WATCH_UA,
+            "Accept": "*/*",
+            "Accept-Language": "en-US,en;q=0.9",
+        },
+    )
+    with urllib.request.urlopen(request, timeout=15) as response:
+        return response.read(6 * 1024 * 1024), response.headers.get("Content-Type") or ""
+
+
+def _watch_hls_verify(token: str) -> str:
+    """The address behind a short link, or "" when it is not ours."""
+    now = time.time()
+    with WATCH_HLS_GUARD:
+        kept = WATCH_HLS_URLS.get(token or "")
+        if not kept:
+            return ""
+        if kept[1] <= now:
+            WATCH_HLS_URLS.pop(token, None)
+            WATCH_HLS_KEYS.pop(kept[0], None)
+            return ""
+        return kept[0]
+
+
+def _watch_hls_local(address: str, base: str) -> str:
+    """A YouTube address made local, so the phone only talks to this server."""
+    absolute = urllib.parse.urljoin(base, address)
+    parsed = urllib.parse.urlparse(absolute)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or not (
+        host == "googlevideo.com" or host.endswith(".googlevideo.com")
+    ):
+        return absolute
+    now = time.time()
+    with WATCH_HLS_GUARD:
+        key = WATCH_HLS_KEYS.get(absolute)
+        if key:
+            kept = WATCH_HLS_URLS.get(key)
+            if kept and kept[1] > now:
+                return f"/api/watch/hls?u={key}"
+            WATCH_HLS_URLS.pop(key, None)
+            WATCH_HLS_KEYS.pop(absolute, None)
+        key = secrets.token_urlsafe(9)
+        WATCH_HLS_URLS[key] = (absolute, now + WATCH_HLS_URL_TTL)
+        WATCH_HLS_KEYS[absolute] = key
+        if len(WATCH_HLS_URLS) > WATCH_HLS_URL_LIMIT:
+            for old in sorted(WATCH_HLS_URLS, key=lambda name: WATCH_HLS_URLS[name][1])[:5000]:
+                stored, _ = WATCH_HLS_URLS.pop(old)
+                WATCH_HLS_KEYS.pop(stored, None)
+    return f"/api/watch/hls?u={key}"
+
+
+def _watch_hls_media(text: str, base: str) -> str:
+    """Point a small-piece list at this server."""
+    lines = []
+    for line in text.splitlines():
+        if line.startswith(("#EXT-X-MAP:", "#EXT-X-KEY:")):
+            line = re.sub(
+                r'URI="([^"]+)"',
+                lambda match: f'URI="{_watch_hls_local(match.group(1), base)}"',
+                line,
+            )
+            lines.append(line)
+        elif line.startswith("#"):
+            lines.append(line)
+        elif line.strip():
+            lines.append(_watch_hls_local(line.strip(), base))
+        else:
+            lines.append(line)
+    return "\n".join(lines) + "\n"
+
+
+def _watch_hls_master(text: str, base: str) -> str:
+    """Point the top list at this server, drop subtitles, and cap the picture."""
+    lines = []
+    skip_url = False
+    for line in text.splitlines():
+        if line.startswith("#EXT-X-MEDIA:"):
+            if "TYPE=SUBTITLES" in line:
+                continue
+            lines.append(
+                re.sub(
+                    r'URI="([^"]+)"',
+                    lambda match: f'URI="{_watch_hls_local(match.group(1), base)}"',
+                    line,
+                )
+            )
+        elif line.startswith("#EXT-X-STREAM-INF:"):
+            match = re.search(r"RESOLUTION=\d+x(\d+)", line)
+            height = int(match.group(1)) if match else 0
+            if height > WATCH_HLS_MAX_HEIGHT:
+                skip_url = True
+                continue
+            line = re.sub(r'SUBTITLES="[^"]*",?', "", line).replace(",,", ",").rstrip(",")
+            lines.append(line)
+            skip_url = False
+        elif line.strip() and not line.startswith("#"):
+            if skip_url:
+                skip_url = False
+                continue
+            lines.append(_watch_hls_local(line.strip(), base))
+        else:
+            lines.append(line)
+    return "\n".join(lines) + "\n"
+
+
+@app.get("/api/watch/live")
+def watch_live(id: str):
+    """A long mix as small pieces for Safari; every other case is the file."""
+    vid = watch_id(id)
+    info = _watch_info(vid)
+    if info.get("live") or not info.get("video"):
+        raise HTTPException(status_code=409, detail="That video has no picture to play.")
+    try:
+        seconds = float(info.get("duration") or 0)
+    except (TypeError, ValueError):
+        seconds = 0
+    if seconds <= WATCH_LONG_MIX:
+        return RedirectResponse(url=f"/api/watch/file?id={vid}", status_code=307)
+    address = _watch_hls_url(vid)
+    if not address:
+        return RedirectResponse(url=f"/api/watch/file?id={vid}", status_code=307)
+    try:
+        data, _ = _watch_hls_get(address)
+        master = _watch_hls_master(data.decode("utf-8", "replace"), address)
+    except (OSError, ValueError, http.client.HTTPException):
+        master = ""
+    if "#EXT-X-STREAM-INF" not in master:
+        return RedirectResponse(url=f"/api/watch/file?id={vid}", status_code=307)
+    return Response(
+        master,
+        media_type="application/vnd.apple.mpegurl",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.get("/api/watch/hls")
+def watch_hls(u: str):
+    """One list or one piece of the fast stream, fetched by this Mac."""
+    address = _watch_hls_verify(u)
+    if not address:
+        raise HTTPException(status_code=400, detail="That fast-stream link is not valid.")
+    try:
+        data, kind = _watch_hls_get(address)
+    except (OSError, ValueError, http.client.HTTPException) as exc:
+        raise HTTPException(status_code=502, detail="The fast stream stopped.") from exc
+    if "mpegurl" in (kind or "").lower() or urllib.parse.urlparse(address).path.endswith(".m3u8"):
+        playlist = _watch_hls_media(data.decode("utf-8", "replace"), address)
+        return Response(
+            playlist,
+            media_type="application/vnd.apple.mpegurl",
+            headers={"Cache-Control": "no-store"},
+        )
+    path = urllib.parse.urlparse(address).path
+    if path.endswith(".ts") and (not kind or "octet-stream" in kind.lower()):
+        kind = "video/mp2t"
+    return Response(
+        data,
+        media_type=kind or "application/octet-stream",
+        headers={"Cache-Control": "private, max-age=600"},
+    )
 
 
 class WatchTempDelete(BaseModel):

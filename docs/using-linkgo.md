@@ -180,6 +180,12 @@ picture once it starts. The file lives in `/tmp/linkgo-watch`; nothing older tha
 and the cleanup happens the next time you play a picture or open the temporary files list. None of
 it is in your library or in your playlists.
 
+**Fast start for long mixes.** A mix longer than 30 minutes starts in Safari from YouTube's small
+pieces, in two or three seconds. It makes no temporary file and uses the same 480p picture as the
+joined long-mix file. If that fast stream cannot start, Linkgo prepares the joined file as before.
+YouTube can change the fast link, so the joined file stays as the safe way. Chrome always uses the
+joined file, and videos under 30 minutes are unchanged.
+
 **Seeing and clearing the temporary files.** **Temporary files**, just under the search box, shows
 what waits in `/tmp/linkgo-watch`: the picture, title, size and age of each file, and how much room
 the folder takes. **Delete** removes one file; **Delete all** empties the folder. Linkgo also clears
