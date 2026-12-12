@@ -144,9 +144,10 @@ it — or just listen, without filling the Music folder.
 
 Search by name, or paste a video link straight into the box. Each result shows its picture, channel,
 time and view count. Press one and it plays on the page, with the title, channel, views and date
-under it and YouTube's own suggestions down the side under **Up next**. When a video ends the first
-suggestion starts, the way it does on YouTube — **Autoplay** under the player turns that off, and the
-choice stays on this device.
+under it and YouTube's own suggestions down the side under **Up next**. **Next** under the player
+jumps to the first suggestion at once, and when a video ends it starts by itself, the way it does on
+YouTube — **Autoplay** turns that off, and the choice stays on this device. **Next** is your own tap,
+so it plays the next video even with Autoplay off.
 
 **Video or Audio only.** The switch under the player picks which. *Video* shows the picture and stops
 when the phone locks or you leave the page. *Audio only* is the one to choose for listening with the

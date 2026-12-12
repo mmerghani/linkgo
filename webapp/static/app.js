@@ -807,7 +807,7 @@ if ("mediaSession" in navigator) {
   });
   offerAction("nexttrack", () => {
     if (watchState.active) {
-      watchNext();
+      watchAdvance(false);
       return;
     }
     if (state.playing && state.playing.streaming) stepChannel(1);
@@ -840,6 +840,7 @@ const wVideo = $("w-player");
 const wAudio = $("w-audio");
 const wDownload = $("w-download");
 const wCopy = $("w-copy");
+const wNextButton = $("w-next-btn");
 const wShare = $("w-share");
 const wOpen = $("w-open");
 const wAutoplay = $("w-autoplay");
@@ -1027,6 +1028,7 @@ async function watchOpen(id) {
     wWatch.scrollIntoView({ behavior: "smooth", block: "start" });
   }
   wNextList.innerHTML = "";
+  wNextButton.disabled = true;
   wTitle.textContent = "Loading…";
   wMeta.textContent = "";
   wDesc.textContent = "";
@@ -1067,6 +1069,10 @@ async function watchOpen(id) {
     paintWatchSession(data);
     watchSay("");
     playWatch();
+    // Say why Next is grey, on the line the page already uses for answers.
+    if (!watchState.related.length && watchState.active) {
+      watchSay("No suggestions for this video.");
+    }
   } catch (error) {
     if (token === wOpenToken) watchSay(error.message || "That video could not be opened.", true);
   }
@@ -1200,12 +1206,25 @@ function renderWatchNext(items) {
   watchState.related = items.slice();
   wNextList.innerHTML = "";
   items.forEach((item) => wNextList.append(watchRow(item, (pick) => watchOpen(pick.id))));
+  // The button is the same jump the end of a video makes, so it waits for the
+  // list to arrive and goes quiet on a video that has no suggestions.
+  // The same words for the pointer and for a screen reader, because a phone
+  // shows no tooltip and a disabled button cannot be tapped for an answer.
+  const sentence = items.length
+    ? `Play “${items[0].title || "the next video"}” now`
+    : "No suggestions for this video";
+  wNextButton.disabled = !items.length;
+  wNextButton.title = sentence;
+  wNextButton.setAttribute("aria-label", items.length ? sentence : `Next: ${sentence}`);
 }
 
 /* Move to the first suggested video. `automatic` is true when the last one
    ended, and then the Autoplay switch decides. */
 function watchAdvance(automatic) {
   if (!watchState.item) return;
+  // A video is already on its way: the lock screen can repeat a press, and the
+  // second one must not start a second fetch for the same list.
+  if (wNextButton.disabled) return;
   const queue = watchState.related || [];
   if (!queue.length) {
     if (automatic) watchSay("That was the last one.");
@@ -1218,9 +1237,6 @@ function watchAdvance(automatic) {
   watchOpen(queue[0].id);
 }
 
-function watchNext() {
-  watchAdvance(false);
-}
 
 function paintWatchSession(item) {
   if (!("mediaSession" in navigator)) return;
@@ -1364,6 +1380,9 @@ async function shareWatch() {
 
 wDownload.addEventListener("click", watchDownload);
 wCopy.addEventListener("click", copyWatchLink);
+// A tap is a choice: Next always moves on and plays, whatever Autoplay says.
+// The switch only rules the quiet end of a video.
+wNextButton.addEventListener("click", () => watchAdvance(false));
 wShare.addEventListener("click", shareWatch);
 wAutoplay.addEventListener("click", () => setWatchAutoplay(!watchState.autoplay));
 wBigPlay.addEventListener("click", () => {
