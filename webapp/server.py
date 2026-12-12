@@ -91,7 +91,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "126"
+UI_VERSION = "127"
 
 
 # --------------------------------------------------------------------------- #
@@ -4092,6 +4092,11 @@ def _ytdlp_reason(text: str, fallback: str) -> str:
     reason = lines[-1].replace("ERROR: ", "") if lines else fallback
     if "Sign in to confirm" in reason:
         return "YouTube wants a sign-in. Open YouTube in Safari, sign in, then try again."
+    if "Operation not permitted" in reason and "Cookies.binarycookies" in reason:
+        return (
+            "Linkgo cannot read Safari's cookies. Give Linkgo Full Disk Access in System "
+            "Settings, or run the cookie command in the Linkgo help."
+        )
     if "This video is unavailable" in reason or "Video unavailable" in reason:
         return "That video is not available on YouTube."
     if "Private video" in reason:
