@@ -43,7 +43,8 @@ only the source and environment.
 - **[uv](https://docs.astral.sh/uv/)** — creates and manages the project environment.
 - **[FFmpeg](https://ffmpeg.org/)** — required by spotDL and used for audio conversions. Install it
   system-wide with `brew install ffmpeg`, or let spotDL fetch its own copy with
-  `.venv/bin/spotdl --download-ffmpeg`.
+  `.venv/bin/spotdl --download-ffmpeg`. Linkgo checks each FFmpeg it finds and uses one that
+  starts, so a broken Homebrew build on the PATH does not stop downloads.
 - **[Deno](https://docs.deno.com/runtime/getting_started/installation/)** — recommended by spotDL:
   some YouTube downloads need it, including videos marked "made for kids". spotDL can install it
   locally with `.venv/bin/spotdl --download-deno`.

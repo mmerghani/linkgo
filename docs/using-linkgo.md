@@ -19,6 +19,9 @@ Paste one link per line into the field at the top and press **Download** (or jus
 - Only `http://` and `https://` links are accepted, and a link already in the batch is ignored.
 - Some pages play audio but never serve a file. Linkgo does not scrape those pages: the job stops
   with a note pointing at **Record a Tab**, which captures what the tab is already playing.
+- If a download stops with "FFmpeg is missing or broken on this Mac", run `brew reinstall ffmpeg`
+  (or `brew upgrade ffmpeg-full`) in Terminal, then try the link again. Linkgo skips a broken
+  Homebrew FFmpeg and uses a working copy when one is installed.
 - Each link becomes a row in the queue with a progress line. A running download can be cancelled,
   and a finished or failed row can be cleared with **Forget**.
 

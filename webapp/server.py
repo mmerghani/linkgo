@@ -91,7 +91,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "127"
+UI_VERSION = "128"
 
 
 # --------------------------------------------------------------------------- #
@@ -373,7 +373,9 @@ def _frame_cover(path: Path) -> Optional[bytes]:
             return cached.read_bytes()
     except OSError:
         pass
-    ffmpeg = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
+    ffmpeg = _ffmpeg_exe()
+    if ffmpeg is None:
+        return None
     try:
         COVER_CACHE.mkdir(parents=True, exist_ok=True)
     except OSError:
@@ -387,8 +389,11 @@ def _frame_cover(path: Path) -> Optional[bytes]:
         # Ten percent in skips title cards and fades; short clips seek less.
         seek = "2"
         try:
+            probe_exe = _ffprobe_exe()
+            if probe_exe is None:
+                raise FileNotFoundError("ffprobe")
             probe = subprocess.run(
-                [str(Path(ffmpeg).with_name("ffprobe")), "-v", "error",
+                [str(probe_exe), "-v", "error",
                  "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
                 capture_output=True, text=True, timeout=10,
             )
@@ -402,7 +407,7 @@ def _frame_cover(path: Path) -> Optional[bytes]:
             try:
                 subprocess.run(
                     [
-                        ffmpeg, "-y", "-v", "error", "-ss", at, "-i", str(path),
+                        str(ffmpeg), "-y", "-v", "error", "-ss", at, "-i", str(path),
                         "-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "3", str(cached),
                     ],
                     capture_output=True,
@@ -422,7 +427,7 @@ def _frame_cover(path: Path) -> Optional[bytes]:
             try:
                 subprocess.run(
                     [
-                        ffmpeg, "-y", "-v", "error", "-i", str(path),
+                        str(ffmpeg), "-y", "-v", "error", "-i", str(path),
                         "-vf", "thumbnail=100,scale=480:-2", "-frames:v", "1", "-q:v", "3", str(cached),
                     ],
                     capture_output=True,
@@ -632,6 +637,130 @@ def _tool(*names: str) -> List[str]:
     return [sys.executable, "-m", names[-1].replace("-", "_")]
 
 
+FFMPEG_HINT = (
+    "FFmpeg is missing or broken on this Mac. In Terminal, run: brew reinstall ffmpeg "
+    "(or brew upgrade ffmpeg-full) — then try again."
+)
+
+
+def _program_runs(path: Path) -> bool:
+    """True when this program starts and answers, not just when its file exists."""
+    try:
+        done = subprocess.run(
+            [str(path), "-version"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=4,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return done.returncode == 0
+
+
+def _executable(path: Path) -> Optional[Path]:
+    try:
+        if path.is_file() and os.access(path, os.X_OK):
+            return path
+    except OSError:
+        pass
+    return None
+
+
+def _program_candidates(name: str) -> List[Path]:
+    """Places a helper may live, best first.
+
+    Homebrew can leave the ffmpeg on PATH broken after a library upgrade, so
+    every place is tried, not only the first file that exists.
+    """
+    found: List[Path] = []
+
+    def add(raw) -> None:
+        path = _executable(Path(raw).expanduser()) if raw else None
+        if path is not None and path not in found:
+            found.append(path)
+
+    choice = os.environ.get("LINKGO_FFMPEG")
+    if choice:
+        chosen = Path(choice).expanduser()
+        add(chosen if name == "ffmpeg" else chosen.parent / name)
+    add(Path(sys.executable).with_name(name))
+    add(shutil.which(name))
+    for folder in (
+        "/opt/homebrew/opt/ffmpeg/bin",
+        "/opt/homebrew/opt/ffmpeg-full/bin",
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+        "/usr/bin",
+    ):
+        add(Path(folder) / name)
+    for folder in (Path.home() / ".spotdl", Path.home() / ".config" / "spotdl"):
+        add(folder / name)
+    return found
+
+
+def _media_tools() -> tuple:
+    """Working ffmpeg and ffprobe, even when the first one on PATH is broken.
+
+    A pair in the same folder is preferred, because yt-dlp finds ffprobe beside
+    the ffmpeg it is given. Returns (None, None) when no ffmpeg can start.
+    """
+    fallback: Optional[Path] = None
+    for path in _program_candidates("ffmpeg"):
+        if not _program_runs(path):
+            continue
+        sibling = _executable(path.with_name("ffprobe"))
+        if sibling is not None and _program_runs(sibling):
+            return path, sibling
+        if fallback is None:
+            fallback = path
+    if fallback is None:
+        return None, None
+    for path in _program_candidates("ffprobe"):
+        if _program_runs(path):
+            return fallback, path
+    return fallback, None
+
+
+def _ffmpeg_exe() -> Optional[Path]:
+    return _media_tools()[0]
+
+
+def _ffprobe_exe() -> Optional[Path]:
+    return _media_tools()[1]
+
+
+def _ytdlp_ffmpeg_args() -> List[str]:
+    """Point yt-dlp at the working ffmpeg, not a broken one on PATH."""
+    ffmpeg, probe = _media_tools()
+    if ffmpeg is None:
+        return []
+    if probe is not None and probe.parent == ffmpeg.parent:
+        return ["--ffmpeg-location", str(ffmpeg.parent)]
+    return ["--ffmpeg-location", str(ffmpeg)]
+
+
+def _spotdl_ffmpeg_args() -> List[str]:
+    """Give spotDL the same working ffmpeg."""
+    ffmpeg = _ffmpeg_exe()
+    return ["--ffmpeg", str(ffmpeg)] if ffmpeg is not None else []
+
+
+def _looks_like_ffmpeg_error(text: str) -> bool:
+    """True when a download failed because ffmpeg or ffprobe is missing or broken."""
+    lowered = (text or "").lower()
+    return any(
+        marker in lowered
+        for marker in (
+            "ffmpeg not found",
+            "ffprobe not found",
+            "ffmpeg is not installed",
+            "not a valid ffmpeg",
+            "failed to convert",
+            "ffmpeg_error_",
+        )
+    )
+
+
 def detect_kind(url: str) -> str:
     if SPOTIFY_RE.search(url):
         return "spotify"
@@ -678,7 +807,7 @@ def build_command(job: Job) -> List[str]:
             "--print-errors",
             "--output",
             str(MUSIC_ROOT / "{title}.{output-ext}"),
-        ]
+        ] + _spotdl_ffmpeg_args()
 
     url = download_url(job.url)
     command = _tool("yt-dlp") + [
@@ -689,7 +818,7 @@ def build_command(job: Job) -> List[str]:
         "--embed-thumbnail",
         "-o",
         str(MUSIC_ROOT / "%(title)s.%(ext)s"),
-    ] + _ytdlp_auth_args()
+    ] + _ytdlp_auth_args() + _ytdlp_ffmpeg_args()
     # A photo post has no video file to fetch, so either mode keeps its sound
     # (tagged, with its cover art) rather than failing on a video format.
     if job.mode == "audio" or url != job.url:
@@ -770,17 +899,13 @@ def image_path(rel: str) -> Path:
 
 def _has_video_stream(path: Path) -> bool:
     """True when the converted file actually carries a picture track."""
-    ffprobe = shutil.which("ffprobe")
-    if not ffprobe:
-        ffmpeg = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
-        candidate = Path(ffmpeg).with_name("ffprobe")
-        ffprobe = str(candidate) if candidate.exists() else None
+    ffprobe = _ffprobe_exe()
     if not ffprobe:
         return True  # cannot check; do not block a recording over it
     try:
         result = subprocess.run(
             [
-                ffprobe, "-v", "error", "-select_streams", "v:0",
+                str(ffprobe), "-v", "error", "-select_streams", "v:0",
                 "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(path),
             ],
             capture_output=True,
@@ -922,15 +1047,19 @@ def run_job(job: Job) -> None:
         job.line = "Saved" if job.outputs else "Already in your library"
     else:
         job.status = "error"
-        job.error = job.log[-1] if job.log else f"The downloader exited with code {code}."
-        if job.kind == "ytdlp":
-            if any("No video formats found" in line for line in job.log):
-                job.error += " That post holds pictures, not video — choose Images to save them."
-            else:
-                job.error += (
-                    " If that page only streams audio and there is no file to fetch, "
-                    "use Record a Tab."
-                )
+        failure = job.log[-1] if job.log else f"The downloader exited with code {code}."
+        if _looks_like_ffmpeg_error("\n".join(job.log)):
+            job.error = FFMPEG_HINT
+        else:
+            job.error = failure
+            if job.kind == "ytdlp":
+                if any("No video formats found" in line for line in job.log):
+                    job.error += " That post holds pictures, not video — choose Images to save them."
+                else:
+                    job.error += (
+                        " If that page only streams audio and there is no file to fetch, "
+                        "use Record a Tab."
+                    )
 
 
 def worker() -> None:
@@ -3247,10 +3376,12 @@ async def record_tab(request: Request) -> dict:
         source = Path(work) / "take.webm"
         source.write_bytes(body)
         converted = Path(work) / f"take{suffix}"
-        ffmpeg = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
+        ffmpeg = _ffmpeg_exe()
+        if ffmpeg is None:
+            raise HTTPException(status_code=503, detail=FFMPEG_HINT)
         if mode == "video":
             command = [
-                ffmpeg, "-y", "-v", "error", "-i", str(source),
+                str(ffmpeg), "-y", "-v", "error", "-i", str(source),
                 # tab captures can be odd-sized, and h264 wants even dimensions
                 "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
                 "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
@@ -3259,7 +3390,7 @@ async def record_tab(request: Request) -> dict:
             ]
         else:
             command = [
-                ffmpeg, "-y", "-v", "error", "-i", str(source),
+                str(ffmpeg), "-y", "-v", "error", "-i", str(source),
                 "-vn", "-c:a", "libmp3lame", "-q:a", "0", str(converted),
             ]
         result = subprocess.run(
@@ -4092,6 +4223,8 @@ def _ytdlp_reason(text: str, fallback: str) -> str:
     reason = lines[-1].replace("ERROR: ", "") if lines else fallback
     if "Sign in to confirm" in reason:
         return "YouTube wants a sign-in. Open YouTube in Safari, sign in, then try again."
+    if _looks_like_ffmpeg_error(reason):
+        return FFMPEG_HINT
     if "Operation not permitted" in reason and "Cookies.binarycookies" in reason:
         return (
             "Linkgo cannot read Safari's cookies. Give Linkgo Full Disk Access in System "
@@ -4438,16 +4571,12 @@ WATCH_LOCKS_GUARD = threading.Lock()
 
 def _watch_codec_ok(target: Path) -> bool:
     """True when the picture is H.264, which Safari on every device can play."""
-    probe = shutil.which("ffprobe")
-    if not probe:
-        ffmpeg = shutil.which("ffmpeg")
-        if ffmpeg:
-            probe = str(Path(ffmpeg).with_name("ffprobe"))
-    if not probe or not Path(probe).exists():
+    probe = _ffprobe_exe()
+    if probe is None:
         return False
     try:
         done = subprocess.run(
-            [probe, "-v", "error", "-select_streams", "v:0",
+            [str(probe), "-v", "error", "-select_streams", "v:0",
              "-show_entries", "stream=codec_name", "-of", "csv=p=0", str(target)],
             capture_output=True,
             text=True,
@@ -4569,7 +4698,7 @@ def _watch_merge(vid: str, tall: int, target: Path) -> Path:
         "--no-warnings",
         "-o",
         str(target),
-    ] + _ytdlp_auth_args()
+    ] + _ytdlp_auth_args() + _ytdlp_ffmpeg_args()
     # An older picture may use a format this browser cannot play; make it again.
     target.unlink(missing_ok=True)
     target.with_name(target.name + ".h264").unlink(missing_ok=True)
