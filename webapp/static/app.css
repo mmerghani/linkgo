@@ -2346,19 +2346,6 @@ body.viewer-open { overflow: hidden; }
 .convert-row.is-done { border-color: rgba(30, 215, 96, 0.28); }
 .convert-row.is-error { border-color: rgba(240, 91, 80, 0.45); }
 
-/* a short green bar sliding along the foot of a file that is being converted */
-.convert-row.is-busy::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  height: 2px;
-  width: 34%;
-  border-radius: 2px;
-  background: var(--green);
-  animation: convert-busy 1.2s ease-in-out infinite;
-}
-
 @keyframes convert-busy {
   from { transform: translateX(-110%); }
   to { transform: translateX(330%); }
@@ -2429,8 +2416,45 @@ body.viewer-open { overflow: hidden; }
   overflow-wrap: anywhere;
 }
 
-.convert-row-status:empty { display: none; }
 .convert-row.is-error .convert-row-status { color: #ff9c94; }
+
+.convert-status-text { min-width: 0; }
+
+/* The bar fills as FFmpeg moves through the file; before FFmpeg knows the
+   duration (or for a picture) it slides instead, as a sign of work going on. */
+.convert-bar {
+  flex: 1 1 140px;
+  min-width: 110px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.convert-bar-fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  background: var(--green);
+  transition: width 350ms linear;
+}
+
+.convert-bar.is-unknown .convert-bar-fill {
+  width: 34% !important;
+  animation: convert-busy 1.2s ease-in-out infinite;
+}
+
+.convert-cancel {
+  font-size: 12px;
+  padding: 5px 12px;
+  min-height: 0;
+  color: #ff9c94;
+  border-color: rgba(240, 91, 80, 0.55);
+}
+
+.convert-cancel:hover { border-color: #ff9c94; }
+.convert-cancel[disabled] { opacity: 0.55; cursor: default; transform: none; }
 
 .convert-reveal { font-size: 12px; padding: 5px 12px; min-height: 0; }
 

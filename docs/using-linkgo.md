@@ -75,6 +75,13 @@ to `~/Pictures/Linkgo`. Everything above joins the library or the Images tab str
 AVI, BMP and TIFF — those stay out of Linkgo's lists, so open them with another app. **Show in
 Finder** beside a finished file opens it where it was saved.
 
+While a file converts, its row shows a progress bar with the percent done, the speed (for example
+`3.9×`) and the time left. A picture, or a file whose length FFmpeg cannot read, shows a moving bar
+instead. Press **Cancel** on the row to stop that file: FFmpeg stops at once and no partial file is
+kept. When the list has more files, the next one starts by itself, and the line under the list sums
+up the batch. A cancelled file counts as waiting, so **Convert** starts it again. If you quit Linkgo
+while a file converts, Linkgo stops FFmpeg and deletes its temporary files.
+
 A GIF made from a video is an animation, at 12 frames a second and no wider than 640 pixels; a
 picture made from an animated GIF keeps the first frame only. The Convert tab uses the same FFmpeg
 as the downloader, so if no working copy is found, the row says how to repair it.

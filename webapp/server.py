@@ -11,6 +11,7 @@ Binds to 127.0.0.1 only: this is a personal tool for one machine.
 from __future__ import annotations
 
 import asyncio
+import atexit
 import base64
 import hashlib
 import hmac
@@ -92,7 +93,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "129"
+UI_VERSION = "130"
 
 
 # --------------------------------------------------------------------------- #
@@ -4318,9 +4319,318 @@ def _convert_destination(root: Path, stem: str, suffix: str) -> Path:
     return candidate
 
 
+# A running conversion is a job of its own: the page asks for it by id, gets
+# progress and the time left, can cancel it, and collects the saved result.
+# Finished jobs stay in memory for a few minutes so a late poll still finds them.
+CONVERT_TTL = 15 * 60
+CONVERT_JOBS_LOCK = threading.Lock()
+
+
+@dataclass
+class ConvertJob:
+    id: str
+    name: str
+    stem: str
+    target: str
+    source_kind: str
+    target_kind: str
+    folder: Path
+    source: Path
+    args: List[str]
+    duration: Optional[float] = None
+    out_time: float = 0.0
+    status: str = "running"  # running | done | error | cancelled
+    progress: Optional[float] = None
+    speed: Optional[float] = None
+    eta: Optional[float] = None
+    message: str = ""
+    result: Optional[dict] = None
+    created: float = field(default_factory=time.time)
+    finished: Optional[float] = None
+    proc: Optional[subprocess.Popen] = field(default=None, repr=False)
+    cancel: bool = False
+    lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+
+
+CONVERT_JOBS: Dict[str, ConvertJob] = {}
+
+
+def _finish_convert(
+    job: ConvertJob,
+    status: str,
+    message: str = "",
+    *,
+    progress: Optional[float] = None,
+    speed: Optional[float] = None,
+    eta: Optional[float] = None,
+    result: Optional[dict] = None,
+) -> None:
+    """Set how a conversion ended and drop the numbers from while it ran."""
+    with job.lock:
+        job.status = status
+        job.message = message
+        job.progress = progress
+        job.speed = speed
+        job.eta = eta
+        if result is not None:
+            job.result = result
+        job.finished = time.time()
+
+
+def _convert_public(job: ConvertJob) -> dict:
+    with job.lock:
+        return {
+            "id": job.id,
+            "name": job.name,
+            "target": job.target,
+            "kind": job.target_kind,
+            "status": job.status,
+            "progress": round(job.progress, 3) if job.progress is not None else None,
+            "speed": round(job.speed, 2) if job.speed else None,
+            "eta": round(job.eta, 1) if job.eta is not None else None,
+            "message": job.message,
+            "result": job.result,
+        }
+
+
+def _prune_converts() -> None:
+    """Forget finished conversions after a while; their files are already saved."""
+    now = time.time()
+    with CONVERT_JOBS_LOCK:
+        stale = [
+            job_id
+            for job_id, job in CONVERT_JOBS.items()
+            if job.status != "running" and job.finished is not None and now - job.finished > CONVERT_TTL
+        ]
+        for job_id in stale:
+            CONVERT_JOBS.pop(job_id, None)
+
+
+def _media_duration(path: Path) -> Optional[float]:
+    """Length of a sound or video in seconds; None when FFprobe cannot tell."""
+    ffprobe = _ffprobe_exe()
+    if ffprobe is None:
+        return None
+    try:
+        done = subprocess.run(
+            [
+                str(ffprobe), "-v", "error", "-show_entries", "format=duration",
+                "-of", "csv=p=0", str(path),
+            ],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=15,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    for line in (done.stdout or "").splitlines():
+        try:
+            value = float(line.strip())
+        except ValueError:
+            continue
+        if value > 0:
+            return value
+    return None
+
+
+_CONVERT_TIME_RE = re.compile(r"^(-?)(\d+):(\d{1,2}):(\d{1,2}(?:\.\d+)?)$")
+
+
+def _ffmpeg_time(text: str) -> Optional[float]:
+    match = _CONVERT_TIME_RE.match(text.strip())
+    if not match:
+        return None
+    sign, hours, minutes, seconds = match.groups()
+    value = int(hours) * 3600 + int(minutes) * 60 + float(seconds)
+    return -value if sign else value
+
+
+def _read_convert_progress(job: ConvertJob, proc: subprocess.Popen) -> None:
+    """Read FFmpeg's -progress key=value lines and update the job."""
+    out_time = 0.0
+    speed: Optional[float] = None
+    stream = proc.stdout
+    if stream is None:
+        return
+    for raw in iter(stream.readline, ""):
+        line = raw.strip()
+        key, sep, value = line.partition("=")
+        if not sep:
+            continue
+        if key in ("out_time_us", "out_time_ms"):
+            # Both keys carry microseconds; out_time_us is the newer spelling.
+            try:
+                out_time = max(0.0, int(value) / 1_000_000.0)
+            except ValueError:
+                pass
+        elif key == "out_time":
+            parsed = _ffmpeg_time(value)
+            if parsed is not None:
+                out_time = max(0.0, parsed)
+        elif key == "speed":
+            try:
+                speed = float(value.rstrip("x"))
+            except ValueError:
+                speed = None
+        elif key == "progress":
+            with job.lock:
+                job.out_time = out_time
+                if job.duration and job.duration > 0:
+                    job.progress = min(0.99, max(0.0, out_time / job.duration))
+                job.speed = speed if speed and speed > 0 else None
+                if job.speed and job.duration and job.duration > 0:
+                    job.eta = max(0.0, job.duration - out_time) / job.speed
+                else:
+                    job.eta = None
+
+
+def _stop_convert_proc(proc: subprocess.Popen) -> None:
+    """Ask a cancelled FFmpeg to close; kill it if it has not closed in five seconds."""
+    if proc.poll() is None:
+        try:
+            proc.terminate()
+        except OSError:
+            return
+
+    def kill() -> None:
+        if proc.poll() is None:
+            try:
+                proc.kill()
+            except OSError:
+                pass
+
+    timer = threading.Timer(5.0, kill)
+    timer.daemon = True
+    timer.start()
+
+
+def _run_convert_job(job: ConvertJob, ffmpeg: Path, root: Path) -> None:
+    """Run one FFmpeg conversion in the background and keep its job up to date."""
+    converted = job.folder / f"output.{job.target}"
+    stderr_path = job.folder / "ffmpeg-error.txt"
+    command = [
+        str(ffmpeg), "-y", "-v", "error", "-nostdin",
+        "-progress", "pipe:1", "-nostats",
+        "-i", str(job.source), *job.args, str(converted),
+    ]
+    try:
+        with job.lock:
+            cancelled = job.cancel
+        returncode: Optional[int] = None
+        if not cancelled:
+            with stderr_path.open("wb") as stderr_file:
+                try:
+                    proc = subprocess.Popen(
+                        command,
+                        stdin=subprocess.DEVNULL,
+                        stdout=subprocess.PIPE,
+                        stderr=stderr_file,
+                        text=True,
+                        errors="replace",
+                        bufsize=1,
+                    )
+                except OSError as exc:
+                    raise RuntimeError(f"Could not start FFmpeg: {exc}") from exc
+                with job.lock:
+                    job.proc = proc
+                    late_cancel = job.cancel
+                if late_cancel:
+                    _stop_convert_proc(proc)
+                _read_convert_progress(job, proc)
+                returncode = proc.wait()
+                if proc.stdout is not None:
+                    proc.stdout.close()
+        with job.lock:
+            cancelled = job.cancel
+            job.proc = None
+        if cancelled:
+            _finish_convert(job, "cancelled", "Cancelled.")
+            return
+        stderr_text = stderr_path.read_text(errors="replace") if stderr_path.exists() else ""
+        if returncode != 0 or not converted.is_file() or converted.stat().st_size == 0:
+            _finish_convert(job, "error", _convert_error(stderr_text, job.source_kind, job.target_kind))
+            return
+        try:
+            with CONVERT_LOCK:
+                destination = _convert_destination(root, job.stem, f".{job.target}")
+                shutil.move(str(converted), str(destination))
+        except OSError as exc:
+            _finish_convert(job, "error", f"Could not save the converted file: {exc}")
+            return
+        _finish_convert(
+            job,
+            "done",
+            progress=1.0,
+            eta=0.0,
+            result={
+                "name": destination.name,
+                "path": str(destination.relative_to(root)),
+                "folder": "images" if job.target_kind == "image" else "music",
+                "kind": job.target_kind,
+                "source": job.name,
+            },
+        )
+    except Exception as exc:
+        _finish_convert(job, "error", f"FFmpeg could not convert that file: {exc}")
+    finally:
+        with job.lock:
+            job.proc = None
+        shutil.rmtree(job.folder, ignore_errors=True)
+
+
+def _stop_converts() -> None:
+    """Stop every running FFmpeg conversion and clean its temporary files.
+
+    Called when Linkgo quits (and on normal server shutdown), so no FFmpeg is
+    left working on its own after the window is gone.
+    """
+    with CONVERT_JOBS_LOCK:
+        jobs = list(CONVERT_JOBS.values())
+    running: List[ConvertJob] = []
+    procs: List[subprocess.Popen] = []
+    for job in jobs:
+        proc = None
+        with job.lock:
+            if job.status == "running":
+                job.cancel = True
+                proc = job.proc
+                running.append(job)
+        if proc is not None:
+            procs.append(proc)
+            if proc.poll() is None:
+                try:
+                    proc.terminate()
+                except OSError:
+                    pass
+    # Give FFmpeg a moment to close; kill any copy that does not.
+    deadline = time.time() + 1.5
+    for proc in procs:
+        left = deadline - time.time()
+        if proc.poll() is None and left > 0:
+            try:
+                proc.wait(timeout=left)
+            except subprocess.TimeoutExpired:
+                pass
+    for proc in procs:
+        if proc.poll() is None:
+            try:
+                proc.kill()
+            except OSError:
+                pass
+    for job in running:
+        shutil.rmtree(job.folder, ignore_errors=True)
+
+
+atexit.register(_stop_converts)
+
+
 @app.post("/api/convert")
-async def convert_file(file: UploadFile = File(...), target: str = Form("")) -> dict:
-    """Convert one sound, video or picture to another format with FFmpeg."""
+async def convert_file(
+    file: UploadFile = File(...), target: str = Form(""), token: str = Form("")
+) -> dict:
+    """Accept one sound, video or picture and start converting it in the background."""
+    _prune_converts()
     target = (target or "").strip().lower()
     original = Path((file.filename or "").replace("\\", "/")).name or "file"
     source_ext = Path(original).suffix.lower()
@@ -4341,10 +4651,31 @@ async def convert_file(file: UploadFile = File(...), target: str = Form("")) -> 
         raise HTTPException(status_code=503, detail=FFMPEG_HINT)
 
     root = (IMAGES_ROOT if target_kind == "image" else MUSIC_ROOT).resolve()
-    suffix = f".{target}"
-    with tempfile.TemporaryDirectory(prefix="linkgo-convert-") as work:
-        folder = Path(work)
-        source = folder / f"input{source_ext}"
+    folder = Path(tempfile.mkdtemp(prefix="linkgo-convert-"))
+    source = folder / f"input{source_ext}"
+    # The page sends its own token for the job, so a Cancel pressed while the
+    # upload is still being copied or probed can stop the job before it starts.
+    job_id = token.strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{16,32}", job_id):
+        job_id = uuid.uuid4().hex[:16]
+    job = ConvertJob(
+        id=job_id,
+        name=original,
+        stem=Path(original).stem,
+        target=target,
+        source_kind=source_kind,
+        target_kind=target_kind,
+        folder=folder,
+        source=source,
+        args=list(args),
+        duration=None,
+        progress=None,
+    )
+    with CONVERT_JOBS_LOCK:
+        if job.id in CONVERT_JOBS:
+            job.id = uuid.uuid4().hex[:16]
+        CONVERT_JOBS[job.id] = job
+    try:
         total = 0
         try:
             with source.open("wb") as out:
@@ -4363,41 +4694,66 @@ async def convert_file(file: UploadFile = File(...), target: str = Form("")) -> 
             await file.close()
         if total == 0:
             raise HTTPException(status_code=400, detail="That file is empty.")
+        if source_kind in ("audio", "video"):
+            job.duration = await asyncio.to_thread(_media_duration, source)
+        with job.lock:
+            job.progress = 0.0 if job.duration else None
+            cancelled = job.cancel
+        if cancelled:
+            _finish_convert(job, "cancelled", "Cancelled.")
+            shutil.rmtree(folder, ignore_errors=True)
+            return {"ok": False, "cancelled": True, "id": job.id}
+    except BaseException:
+        with CONVERT_JOBS_LOCK:
+            if CONVERT_JOBS.get(job.id) is job:
+                CONVERT_JOBS.pop(job.id, None)
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
 
-        converted = folder / f"output{suffix}"
-        command = [
-            str(ffmpeg), "-y", "-v", "error", "-nostdin", "-i", str(source),
-            *args, str(converted),
-        ]
-        try:
-            done = await asyncio.to_thread(
-                subprocess.run, command, capture_output=True, text=True, errors="replace"
-            )
-        except OSError as exc:
-            raise HTTPException(status_code=500, detail=f"Could not start FFmpeg: {exc}") from exc
-        if done.returncode != 0 or not converted.is_file() or converted.stat().st_size == 0:
-            raise HTTPException(
-                status_code=400,
-                detail=_convert_error(done.stderr, source_kind, target_kind),
-            )
-        with CONVERT_LOCK:
-            destination = _convert_destination(root, Path(original).stem, suffix)
-            try:
-                shutil.move(str(converted), str(destination))
-            except OSError as exc:
-                raise HTTPException(
-                    status_code=500,
-                    detail=f"Could not save the converted file: {exc}",
-                ) from exc
-
+    threading.Thread(
+        target=_run_convert_job,
+        args=(job, ffmpeg, root),
+        daemon=True,
+        name=f"linkgo-convert-{job.id[:6]}",
+    ).start()
     return {
         "ok": True,
-        "name": destination.name,
-        "path": str(destination.relative_to(root)),
+        "id": job.id,
+        "name": job.name,
+        "target": job.target,
+        "kind": job.target_kind,
         "folder": "images" if target_kind == "image" else "music",
-        "kind": target_kind,
-        "source": original,
+        "duration": job.duration,
+        "progress": job.progress,
     }
+
+
+@app.get("/api/convert/{job_id}")
+def convert_status(job_id: str) -> dict:
+    """How far a conversion is: progress, speed, time left, or its result."""
+    _prune_converts()
+    job = CONVERT_JOBS.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="That conversion is no longer running.")
+    return _convert_public(job)
+
+
+@app.post("/api/convert/{job_id}/cancel")
+def convert_cancel(job_id: str) -> dict:
+    """Stop one running conversion; FFmpeg gets five seconds, then it is killed."""
+    job = CONVERT_JOBS.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="That conversion is no longer running.")
+    proc = None
+    with job.lock:
+        running = job.status == "running"
+        if running:
+            job.cancel = True
+            job.message = "Cancelling…"
+            proc = job.proc
+    if proc is not None:
+        _stop_convert_proc(proc)
+    return {"ok": True, "id": job.id, "status": "running" if running else job.status}
 
 
 @app.post("/api/shutdown")
@@ -4406,6 +4762,8 @@ def shutdown() -> dict:
 
     def stop() -> None:
         time.sleep(0.4)  # let the response reach the browser first
+        _stop_converts()
+        time.sleep(0.15)
         os._exit(0)
 
     threading.Thread(target=stop, daemon=True).start()

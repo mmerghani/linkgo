@@ -5958,6 +5958,13 @@ function convertAddFiles(fileList) {
       status: "idle",
       message: "",
       saved: null,
+      jobId: null,
+      token: null,
+      controller: null,
+      progress: null,
+      speed: null,
+      eta: null,
+      cancelRequested: false,
     });
   });
   convertStatus.textContent = skipped
@@ -6007,7 +6014,7 @@ function convertRow(item) {
   select.value = item.target;
   select.addEventListener("change", () => {
     item.target = select.value;
-    if (item.status === "done" || item.status === "error") {
+    if (item.status === "done" || item.status === "error" || item.status === "cancelled") {
       item.status = "idle";
       item.message = "";
       item.saved = null;
@@ -6033,7 +6040,36 @@ function convertRow(item) {
   const status = document.createElement("p");
   status.className = "convert-row-status";
   status.setAttribute("role", "status");
+  status.hidden = true;
 
+  // These stay in the row and are updated in place: a new button on every poll
+  // would swallow a click on Cancel.
+  const statusText = document.createElement("span");
+  statusText.className = "convert-status-text";
+
+  const bar = document.createElement("span");
+  bar.className = "convert-bar";
+  bar.setAttribute("aria-hidden", "true");
+  bar.hidden = true;
+  const barFill = document.createElement("span");
+  barFill.className = "convert-bar-fill";
+  bar.appendChild(barFill);
+
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.className = "ghost convert-cancel";
+  cancel.textContent = "Cancel";
+  cancel.hidden = true;
+  cancel.addEventListener("click", () => convertCancel(item));
+
+  const reveal = document.createElement("button");
+  reveal.type = "button";
+  reveal.className = "ghost convert-reveal";
+  reveal.textContent = "Show in Finder";
+  reveal.hidden = true;
+  reveal.addEventListener("click", () => convertReveal(item));
+
+  status.append(statusText, bar, cancel, reveal);
   row.append(info, label, remove, status);
   paintConvertRow(item, row);
   return row;
@@ -6044,37 +6080,75 @@ function renderConvertList() {
   paintConvertControls();
 }
 
+// Time left: m:ss under an hour, h:mm:ss above it.
+function convertEtaText(seconds) {
+  const total = Math.max(1, Math.round(seconds));
+  if (total < 3600) return clockText(total);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  return `${hours}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
 function paintConvertRow(item, row) {
   const target = row || convertList.querySelector(`.convert-row[data-id="${item.id}"]`);
   if (!target) return;
-  target.classList.toggle("is-busy", item.status === "busy");
+  const busy = item.status === "busy";
+  target.classList.toggle("is-busy", busy);
   target.classList.toggle("is-done", item.status === "done");
   target.classList.toggle("is-error", item.status === "error");
   const select = target.querySelector(".convert-target");
-  if (select) select.disabled = convertBusy || item.status === "busy";
+  if (select) select.disabled = convertBusy || busy;
   const remove = target.querySelector(".convert-remove");
-  if (remove) remove.disabled = convertBusy || item.status === "busy";
+  if (remove) {
+    remove.disabled = convertBusy || busy;
+    remove.hidden = busy;
+  }
   const status = target.querySelector(".convert-row-status");
   if (!status) return;
-  status.replaceChildren();
-  if (item.status === "busy") {
-    status.textContent = `Converting to ${item.target.toUpperCase()}…`;
+  const statusText = status.querySelector(".convert-status-text");
+  const bar = status.querySelector(".convert-bar");
+  const barFill = status.querySelector(".convert-bar-fill");
+  const cancel = status.querySelector(".convert-cancel");
+  const reveal = status.querySelector(".convert-reveal");
+  if (!statusText || !bar || !barFill || !cancel || !reveal) return;
+
+  const percent = typeof item.progress === "number" ? Math.min(99, Math.round(item.progress * 100)) : null;
+  let text = "";
+  let saved = false;
+  if (busy) {
+    const bits = [`Converting to ${item.target.toUpperCase()}…${percent === null ? "" : ` ${percent}%`}`];
+    if (item.speed) bits.push(item.speed >= 10 ? `${Math.round(item.speed)}×` : `${item.speed.toFixed(1)}×`);
+    if (percent !== null && typeof item.eta === "number" && item.eta > 0) {
+      bits.push(`about ${convertEtaText(item.eta)} left`);
+    }
+    if (!item.cancelRequested) text = bits.join(" · ");
+    else text = percent === null ? "Cancelling…" : `${bits.join(" · ")} · cancelling`;
   } else if (item.status === "done" && item.saved) {
     const where = item.saved.folder === "images" ? "~/Pictures/Linkgo" : "~/Music";
     const unlisted = CONVERT_UNLISTED.includes(convertExt(item.saved.name))
       ? " — Linkgo does not list this format; open it with another app."
       : "";
-    const text = document.createElement("span");
-    text.textContent = `Saved as ${item.saved.name} in ${where}${unlisted}`;
-    const reveal = document.createElement("button");
-    reveal.type = "button";
-    reveal.className = "ghost convert-reveal";
-    reveal.textContent = "Show in Finder";
-    reveal.addEventListener("click", () => convertReveal(item));
-    status.append(text, reveal);
+    text = `Saved as ${item.saved.name} in ${where}${unlisted}`;
+    saved = true;
   } else if (item.status === "error" && item.message) {
-    status.textContent = item.message;
+    text = item.message;
+  } else if (item.status === "cancelled") {
+    text = item.message || "Cancelled.";
   }
+
+  statusText.textContent = text;
+  statusText.hidden = !text;
+  status.hidden = !text && !busy;
+  // Do not read every progress tick aloud; announce only the final state.
+  status.setAttribute("aria-live", busy ? "off" : "polite");
+  bar.hidden = !busy;
+  bar.classList.toggle("is-unknown", busy && percent === null);
+  barFill.style.width = busy && percent !== null ? `${Math.max(2, percent)}%` : "";
+  cancel.hidden = !busy;
+  cancel.disabled = Boolean(item.cancelRequested);
+  cancel.textContent = item.cancelRequested ? "Cancelling…" : "Cancel";
+  reveal.hidden = !saved;
 }
 
 function paintConvertControls() {
@@ -6092,7 +6166,7 @@ function paintConvertControls() {
     convertGo.textContent = "Converting…";
     return;
   }
-  const waiting = convertItems.filter((item) => item.status === "idle" || item.status === "error").length;
+  const waiting = convertItems.filter((item) => ["idle", "error", "cancelled"].includes(item.status)).length;
   convertGo.disabled = waiting === 0;
   convertGo.textContent = waiting === 0
     ? "All converted"
@@ -6116,45 +6190,201 @@ async function convertReveal(item) {
   }
 }
 
+function convertSleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function convertToken() {
+  const bytes = new Uint8Array(12);
+  if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(bytes);
+  else for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function convertPostCancel(jobId) {
+  try {
+    await fetch(`/api/convert/${encodeURIComponent(jobId)}/cancel`, { method: "POST" });
+  } catch (err) {
+    /* the wait loop reports it if the server stays away */
+  }
+}
+
+async function convertCancel(item) {
+  if (item.status !== "busy" || item.cancelRequested) return;
+  item.cancelRequested = true;
+  paintConvertRow(item);
+  if (item.jobId) {
+    await convertPostCancel(item.jobId);
+    return;
+  }
+  // Still uploading: stop the upload, and also tell the server to drop the
+  // job named with the page's token in case the file already arrived.
+  const token = item.token;
+  if (item.controller) {
+    try {
+      item.controller.abort();
+    } catch (err) {
+      /* ignore */
+    }
+  }
+  if (token) await convertPostCancel(token);
+}
+
+// Poll one background conversion until it ends. The server keeps the job for a
+// few minutes, so a slow poll still finds the result.
+async function convertWait(item) {
+  let misses = 0;
+  while (item.jobId) {
+    await convertSleep(400);
+    let response = null;
+    let data = {};
+    try {
+      response = await fetch(`/api/convert/${encodeURIComponent(item.jobId)}`);
+      data = await response.json().catch(() => ({}));
+    } catch (err) {
+      misses += 1;
+      if (misses >= 8) {
+        item.status = "error";
+        item.saved = null;
+        item.message = "Linkgo could not reach the server. Try again.";
+        return "error";
+      }
+      continue;
+    }
+    misses = 0;
+    if (response.status === 404) {
+      item.status = "error";
+      item.saved = null;
+      item.message = "Linkgo lost track of that conversion. It may have stopped when the app restarted.";
+      return "error";
+    }
+    if (!response.ok) {
+      item.status = "error";
+      item.saved = null;
+      item.message = data.detail || "That file could not be converted.";
+      return "error";
+    }
+    item.progress = typeof data.progress === "number" ? data.progress : null;
+    item.speed = typeof data.speed === "number" ? data.speed : null;
+    item.eta = typeof data.eta === "number" ? data.eta : null;
+    if (data.status === "done") {
+      const result = data.result || {};
+      item.status = "done";
+      item.saved = { name: result.name, path: result.path, folder: result.folder };
+      item.message = "";
+      return "done";
+    }
+    if (data.status === "error") {
+      item.status = "error";
+      item.saved = null;
+      item.message = data.message || "That file could not be converted.";
+      return "error";
+    }
+    if (data.status === "cancelled") {
+      item.status = "cancelled";
+      item.saved = null;
+      item.message = "Cancelled.";
+      return "cancelled";
+    }
+    paintConvertRow(item);
+  }
+  item.status = "error";
+  item.message = "That conversion stopped.";
+  return "error";
+}
+
 async function convertStart() {
   if (convertBusy) return;
-  const waiting = convertItems.filter((item) => item.status === "idle" || item.status === "error");
+  const waiting = convertItems.filter((item) => ["idle", "error", "cancelled"].includes(item.status));
   if (!waiting.length) return;
   convertBusy = true;
   convertStatus.textContent = "";
-  waiting.forEach((item) => {
-    item.status = "busy";
-    item.message = "";
-    item.saved = null;
-    paintConvertRow(item);
-  });
   paintConvertControls();
 
   let converted = 0;
+  let cancelledCount = 0;
+  let failed = 0;
   let musicChanged = false;
   let imagesChanged = false;
   for (const item of waiting) {
+    // Files wait their turn with no bar or Cancel; only the file that is
+    // actually converting shows them.
+    item.status = "busy";
+    item.message = "";
+    item.saved = null;
+    item.jobId = null;
+    item.controller = null;
+    item.progress = null;
+    item.speed = null;
+    item.eta = null;
+    item.cancelRequested = false;
+    item.token = null;
+    paintConvertRow(item);
     try {
       const body = new FormData();
+      const token = convertToken();
+      item.token = token;
       body.append("file", item.file, item.name);
       body.append("target", item.target);
-      const response = await fetch("/api/convert", { method: "POST", body });
+      body.append("token", token);
+      const controller = new AbortController();
+      item.controller = controller;
+      let response;
+      try {
+        response = await fetch("/api/convert", { method: "POST", body, signal: controller.signal });
+      } catch (err) {
+        if (err && err.name === "AbortError") {
+          item.status = "cancelled";
+          item.message = "Cancelled.";
+          cancelledCount += 1;
+          continue;
+        }
+        throw err;
+      }
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.detail || "That file could not be converted.");
-      item.status = "done";
-      item.message = "";
-      item.saved = { name: data.name, path: data.path, folder: data.folder };
-      converted += 1;
-      if (data.folder === "images") imagesChanged = true;
-      else musicChanged = true;
+      if (data.cancelled) {
+        item.status = "cancelled";
+        item.message = "Cancelled.";
+        cancelledCount += 1;
+        continue;
+      }
+      if (!data.id) throw new Error("That file could not be converted.");
+      item.jobId = data.id;
+      item.controller = null;
+      if (typeof data.progress === "number") item.progress = data.progress;
+      if (item.cancelRequested) {
+        // Cancel was pressed just as the server answered: stop the new job.
+        await convertPostCancel(item.jobId);
+      }
+      paintConvertRow(item);
+      const outcome = await convertWait(item);
+      if (outcome === "done") {
+        converted += 1;
+        if (item.saved && item.saved.folder === "images") imagesChanged = true;
+        else musicChanged = true;
+      } else if (outcome === "cancelled") {
+        cancelledCount += 1;
+      } else {
+        failed += 1;
+      }
     } catch (err) {
       item.status = "error";
       item.saved = null;
       item.message = err && err.message && err.message !== "Failed to fetch"
         ? err.message
         : "Linkgo could not reach the server. Try again.";
+      failed += 1;
+    } finally {
+      item.jobId = null;
+      item.token = null;
+      item.controller = null;
+      item.progress = null;
+      item.speed = null;
+      item.eta = null;
+      item.cancelRequested = false;
+      paintConvertRow(item);
     }
-    paintConvertRow(item);
   }
 
   convertBusy = false;
@@ -6162,13 +6392,14 @@ async function convertStart() {
   // disabled; paint every row again now that the batch is over.
   convertItems.forEach((item) => paintConvertRow(item));
   paintConvertControls();
-  const failed = waiting.length - converted;
-  if (converted && failed) {
-    convertStatus.textContent = `${converted} of ${waiting.length} files converted. ${failed} failed.`;
-  } else if (converted) {
-    convertStatus.textContent = `${converted} ${converted === 1 ? "file" : "files"} converted.`;
-  } else {
+  if (!converted && !cancelledCount && failed) {
     convertStatus.textContent = failed === 1 ? "That file could not be converted." : "No files were converted.";
+  } else {
+    const bits = [];
+    if (converted) bits.push(`${converted} ${converted === 1 ? "file" : "files"} converted`);
+    if (cancelledCount) bits.push(`${cancelledCount} cancelled`);
+    if (failed) bits.push(`${failed} failed`);
+    convertStatus.textContent = bits.length ? `${bits.join(", ")}.` : "";
   }
   if (musicChanged) loadLibrary();
   if (imagesChanged) loadImages();
