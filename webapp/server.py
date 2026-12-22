@@ -10,6 +10,7 @@ Binds to 127.0.0.1 only: this is a personal tool for one machine.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -41,7 +42,7 @@ from typing import Dict, List, Optional
 
 import uvicorn
 import yaml
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -91,7 +92,7 @@ app = FastAPI(title="Linkgo", docs_url=None, redoc_url=None)
 
 # The only place the UI build number is written. The page and its asset URLs are
 # filled in from this value when index.html is served, so they cannot drift.
-UI_VERSION = "128"
+UI_VERSION = "129"
 
 
 # --------------------------------------------------------------------------- #
@@ -755,6 +756,7 @@ def _looks_like_ffmpeg_error(text: str) -> bool:
             "ffprobe not found",
             "ffmpeg is not installed",
             "not a valid ffmpeg",
+            "library not loaded",
             "failed to convert",
             "ffmpeg_error_",
         )
@@ -4164,6 +4166,238 @@ def reveal_images(payload: Optional[RevealRequest] = None) -> dict:
     except OSError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
     return {"ok": True, "path": str(target)}
+
+
+# ------------------------------------------------------------------ convert
+#
+# Turn a sound, video or picture into another format with the FFmpeg that
+# already does the downloads. The page sends the file to this Mac, FFmpeg works
+# in a temporary folder and the result lands in ~/Music (sound and video) or in
+# the Images folder (pictures), so every other tab can use it.
+
+CONVERT_AUDIO_EXT = AUDIO_EXT | {".m4b", ".wma", ".caf", ".aif", ".amr", ".ape"}
+CONVERT_VIDEO_EXT = VIDEO_EXT | {".avi", ".flv", ".ts", ".3gp", ".wmv", ".mpg", ".mpeg", ".m2ts"}
+CONVERT_IMAGE_EXT = IMAGE_EXT | {".bmp", ".tif", ".tiff"}
+CONVERT_LIMIT = 4 * 1024 * 1024 * 1024
+# Two conversions of the same name must not pick the same free name at once.
+CONVERT_LOCK = threading.Lock()
+
+# Audio from a sound or a video. -vn drops the picture and any cover art.
+CONVERT_AUDIO_ARGS = {
+    "mp3": ["-vn", "-map", "0:a:0?", "-c:a", "libmp3lame", "-q:a", "2"],
+    "wav": ["-vn", "-map", "0:a:0?", "-c:a", "pcm_s16le"],
+    "flac": ["-vn", "-map", "0:a:0?", "-c:a", "flac"],
+    "m4a": ["-vn", "-map", "0:a:0?", "-c:a", "aac", "-b:a", "192k", "-f", "ipod"],
+    "ogg": ["-vn", "-map", "0:a:0?", "-c:a", "libvorbis", "-q:a", "5"],
+    "opus": ["-vn", "-map", "0:a:0?", "-c:a", "libopus", "-b:a", "128k"],
+    "aiff": ["-vn", "-map", "0:a:0?", "-c:a", "pcm_s16be"],
+}
+
+# The first picture and the first sound only: subtitles and extra tracks are
+# dropped rather than making the MP4/MOV/MKV muxer refuse a codec it cannot
+# carry. Odd widths and heights are rounded down, because yuv420p wants even.
+CONVERT_EVEN = "scale=trunc(iw/2)*2:trunc(ih/2)*2"
+CONVERT_H264 = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p"]
+CONVERT_AAC = ["-c:a", "aac", "-b:a", "192k"]
+CONVERT_VIDEO_MAP = ["-map", "0:v:0?", "-map", "0:a:0?", "-sn", "-dn", "-vf", CONVERT_EVEN]
+CONVERT_VIDEO_ARGS = {
+    "mp4": CONVERT_VIDEO_MAP + CONVERT_H264 + CONVERT_AAC + ["-movflags", "+faststart"],
+    "mov": CONVERT_VIDEO_MAP + CONVERT_H264 + CONVERT_AAC + ["-movflags", "+faststart"],
+    "mkv": CONVERT_VIDEO_MAP + CONVERT_H264 + CONVERT_AAC,
+    "webm": CONVERT_VIDEO_MAP + [
+        "-c:v", "libvpx-vp9", "-crf", "32", "-b:v", "0",
+        "-row-mt", "1", "-cpu-used", "4", "-c:a", "libopus", "-b:a", "128k",
+    ],
+    "avi": CONVERT_VIDEO_MAP + ["-c:v", "mpeg4", "-q:v", "5", "-c:a", "libmp3lame", "-q:a", "4"],
+}
+CONVERT_GIF_FILTER = (
+    "fps=12,scale='min(640,iw)':-2:flags=lanczos,"
+    "split[s0][s1];[s0]palettegen=max_colors=256[p];[s1][p]paletteuse"
+)
+
+# Pictures keep their size; an animated picture gives its first frame.
+CONVERT_IMAGE_ARGS = {
+    "jpg": ["-map", "0:v:0?", "-frames:v", "1", "-q:v", "2"],
+    "png": ["-map", "0:v:0?", "-frames:v", "1"],
+    "webp": ["-map", "0:v:0?", "-frames:v", "1", "-c:v", "libwebp", "-quality", "85"],
+    "gif": ["-map", "0:v:0?", "-frames:v", "1", "-loop", "0"],
+    "bmp": ["-map", "0:v:0?", "-frames:v", "1"],
+    "tiff": ["-map", "0:v:0?", "-frames:v", "1"],
+}
+
+# A target is not offered when the file already has that format (.jpeg is a
+# JPG, .tif a TIFF and .aif an AIFF), so the server refuses it the same way.
+CONVERT_SAME = {
+    "jpg": {".jpg", ".jpeg"},
+    "tiff": {".tif", ".tiff"},
+    "aiff": {".aif", ".aiff"},
+}
+
+
+def _convert_source_kind(name: str) -> Optional[str]:
+    suffix = Path(name).suffix.lower()
+    if suffix in CONVERT_AUDIO_EXT:
+        return "audio"
+    if suffix in CONVERT_VIDEO_EXT:
+        return "video"
+    if suffix in CONVERT_IMAGE_EXT:
+        return "image"
+    return None
+
+
+def _convert_target_kind(target: str) -> Optional[str]:
+    if target in CONVERT_AUDIO_ARGS:
+        return "audio"
+    if target in CONVERT_VIDEO_ARGS:
+        return "video"
+    if target in CONVERT_IMAGE_ARGS:
+        return "image"
+    return None
+
+
+def _convert_args(source_kind: str, target: str) -> Optional[List[str]]:
+    """FFmpeg's output arguments for this pair, or None when it is not allowed."""
+    target_kind = _convert_target_kind(target)
+    if target_kind is None:
+        return None
+    if target_kind == "audio" and source_kind in ("audio", "video"):
+        return CONVERT_AUDIO_ARGS[target]
+    if target_kind == "image" and source_kind == "image":
+        return CONVERT_IMAGE_ARGS[target]
+    if target_kind == "video" and source_kind == "video":
+        return CONVERT_VIDEO_ARGS[target]
+    if target == "gif" and source_kind == "video":
+        return [
+            "-map", "0:v:0?", "-vf", CONVERT_GIF_FILTER,
+            "-loop", "0", "-an",
+        ]
+    return None
+
+
+def _convert_error(stderr: str, source_kind: str, target_kind: str) -> str:
+    """Turn FFmpeg's last words into something a person can act on."""
+    text = (stderr or "").strip()
+    if _looks_like_ffmpeg_error(text):
+        return FFMPEG_HINT
+    lowered = text.lower()
+    if (
+        "does not contain any stream" in lowered
+        or "matches no streams" in lowered
+        or "stream map '0:a" in lowered
+    ):
+        if target_kind == "audio":
+            return "That file has no sound to save."
+        return "That file has no picture to save."
+    if not text:
+        return "FFmpeg could not convert that file."
+    if any(
+        marker in lowered
+        for marker in (
+            "invalid data found",
+            "moov atom not found",
+            "could not find codec parameters",
+            "end of file",
+        )
+    ):
+        article = "an" if source_kind in ("audio", "image") else "a"
+        return f"Linkgo could not read that file. It may be damaged, or not really {article} {source_kind} file."
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    last = lines[-1] if lines else "unknown FFmpeg error"
+    return f"FFmpeg could not convert that file: {last[:240]}"
+
+
+def _convert_destination(root: Path, stem: str, suffix: str) -> Path:
+    """A free name in the target folder: weam.wav, then weam (2).wav."""
+    root.mkdir(parents=True, exist_ok=True)
+    base = _safe_stem(stem)
+    candidate = root / f"{base}{suffix}"
+    counter = 2
+    while candidate.exists():
+        candidate = root / f"{base} ({counter}){suffix}"
+        counter += 1
+    return candidate
+
+
+@app.post("/api/convert")
+async def convert_file(file: UploadFile = File(...), target: str = Form("")) -> dict:
+    """Convert one sound, video or picture to another format with FFmpeg."""
+    target = (target or "").strip().lower()
+    original = Path((file.filename or "").replace("\\", "/")).name or "file"
+    source_ext = Path(original).suffix.lower()
+    source_kind = _convert_source_kind(original)
+    if source_kind is None:
+        raise HTTPException(
+            status_code=400,
+            detail="That file is not a sound, video or picture Linkgo can convert.",
+        )
+    target_kind = _convert_target_kind(target)
+    args = _convert_args(source_kind, target)
+    if target_kind is None or args is None:
+        raise HTTPException(status_code=400, detail="That format cannot be made from this file.")
+    if source_ext in CONVERT_SAME.get(target, {f".{target}"}):
+        raise HTTPException(status_code=400, detail=f"That file is already {target.upper()}.")
+    ffmpeg = _ffmpeg_exe()
+    if ffmpeg is None:
+        raise HTTPException(status_code=503, detail=FFMPEG_HINT)
+
+    root = (IMAGES_ROOT if target_kind == "image" else MUSIC_ROOT).resolve()
+    suffix = f".{target}"
+    with tempfile.TemporaryDirectory(prefix="linkgo-convert-") as work:
+        folder = Path(work)
+        source = folder / f"input{source_ext}"
+        total = 0
+        try:
+            with source.open("wb") as out:
+                while True:
+                    chunk = await file.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > CONVERT_LIMIT:
+                        raise HTTPException(
+                            status_code=413,
+                            detail="That file is larger than 4 GB. Linkgo cannot convert it.",
+                        )
+                    out.write(chunk)
+        finally:
+            await file.close()
+        if total == 0:
+            raise HTTPException(status_code=400, detail="That file is empty.")
+
+        converted = folder / f"output{suffix}"
+        command = [
+            str(ffmpeg), "-y", "-v", "error", "-nostdin", "-i", str(source),
+            *args, str(converted),
+        ]
+        try:
+            done = await asyncio.to_thread(
+                subprocess.run, command, capture_output=True, text=True, errors="replace"
+            )
+        except OSError as exc:
+            raise HTTPException(status_code=500, detail=f"Could not start FFmpeg: {exc}") from exc
+        if done.returncode != 0 or not converted.is_file() or converted.stat().st_size == 0:
+            raise HTTPException(
+                status_code=400,
+                detail=_convert_error(done.stderr, source_kind, target_kind),
+            )
+        with CONVERT_LOCK:
+            destination = _convert_destination(root, Path(original).stem, suffix)
+            try:
+                shutil.move(str(converted), str(destination))
+            except OSError as exc:
+                raise HTTPException(
+                    status_code=500,
+                    detail=f"Could not save the converted file: {exc}",
+                ) from exc
+
+    return {
+        "ok": True,
+        "name": destination.name,
+        "path": str(destination.relative_to(root)),
+        "folder": "images" if target_kind == "image" else "music",
+        "kind": target_kind,
+        "source": original,
+    }
 
 
 @app.post("/api/shutdown")

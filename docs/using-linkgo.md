@@ -54,6 +54,31 @@ tries again — it never asks for a password, and macOS may ask once whether Lin
 browser. TikTok slideshows need no session. If every attempt fails, the row says so and points at
 signing in to that site in a browser first.
 
+## Convert a file
+
+The **Convert** tab turns a sound, video or picture into another format with the FFmpeg that Linkgo
+already uses. Nothing is sent to an outside service.
+
+Press **Choose Files** (or drop files on the box) — you can add several at once, and sounds, videos
+and pictures can share the same list. Each file shows a **to** menu with the formats it can become:
+
+| File | Formats |
+| ---- | ------- |
+| Sound (mp3, wav, flac, m4a, ogg, opus, aac, aiff, …) | MP3, WAV, FLAC, M4A, OGG, OPUS, AIFF |
+| Video (mp4, mov, mkv, webm, avi, …) | MP4, WebM, MOV, MKV, AVI, GIF; or any sound format to keep only the sound |
+| Picture (jpg, png, webp, gif, heic, bmp, tiff, …) | JPG, PNG, WebP, GIF, BMP, TIFF |
+
+Pick the format for each file and press **Convert**. The file name stays the same with the new
+extension — `weam.mp3` becomes `weam.wav` — and if that name is already taken, Linkgo adds ` (2)`.
+Converted sounds and videos go to `~/Music`; converted pictures, and any GIF made from a video, go
+to `~/Pictures/Linkgo`. Everything above joins the library or the Images tab straight away except
+AVI, BMP and TIFF — those stay out of Linkgo's lists, so open them with another app. **Show in
+Finder** beside a finished file opens it where it was saved.
+
+A GIF made from a video is an animation, at 12 frames a second and no wider than 640 pixels; a
+picture made from an animated GIF keeps the first frame only. The Convert tab uses the same FFmpeg
+as the downloader, so if no working copy is found, the row says how to repair it.
+
 ## The library
 
 The library is simply what is in `~/Music`, newest first. Anything you add there by hand shows up

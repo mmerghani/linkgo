@@ -2286,6 +2286,205 @@ input[type="range"] {
 
 body.viewer-open { overflow: hidden; }
 
+/* ----------------------------------------------------------------- convert */
+
+.convert-surface h1 { margin: 0 0 8px; }
+
+.convert-lead { max-width: 70ch; margin: 0 0 16px; }
+
+.convert-drop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 16px;
+  flex-wrap: wrap;
+  padding: 20px 22px;
+  margin: 0 0 14px;
+  background: var(--field);
+  border: 1px dashed #555;
+  border-radius: var(--r-md);
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.convert-drop.is-over {
+  border-color: var(--green);
+  background: rgba(30, 215, 96, 0.08);
+}
+
+.convert-drop-text { min-width: 0; }
+
+.convert-drop-title { margin: 0; font-size: 15px; font-weight: 700; }
+
+.convert-drop-note { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+
+.convert-drop .convert-pick { min-height: 44px; padding: 0 24px; }
+
+.convert-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.convert-list:empty { display: none; }
+
+.convert-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 12px 14px;
+  background: var(--card);
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  overflow: hidden;
+}
+
+.convert-row.is-busy { border-color: rgba(30, 215, 96, 0.3); }
+.convert-row.is-done { border-color: rgba(30, 215, 96, 0.28); }
+.convert-row.is-error { border-color: rgba(240, 91, 80, 0.45); }
+
+/* a short green bar sliding along the foot of a file that is being converted */
+.convert-row.is-busy::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: 34%;
+  border-radius: 2px;
+  background: var(--green);
+  animation: convert-busy 1.2s ease-in-out infinite;
+}
+
+@keyframes convert-busy {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(330%); }
+}
+
+.convert-info { min-width: 0; display: grid; gap: 2px; }
+
+.convert-name {
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.convert-meta { font-size: 11.5px; color: var(--muted); }
+
+.convert-to {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.convert-target {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--field);
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  padding: 7px 10px;
+  cursor: pointer;
+}
+
+.convert-target:hover { background: var(--field-hover); }
+.convert-target[disabled] { opacity: 0.5; cursor: default; }
+
+.convert-remove {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  font: inherit;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.convert-remove:hover { color: var(--text); background: rgba(255, 255, 255, 0.1); }
+.convert-remove[disabled] { opacity: 0.4; cursor: default; }
+
+.convert-row-status {
+  grid-column: 1 / -1;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted-strong);
+  overflow-wrap: anywhere;
+}
+
+.convert-row-status:empty { display: none; }
+.convert-row.is-error .convert-row-status { color: #ff9c94; }
+
+.convert-reveal { font-size: 12px; padding: 5px 12px; min-height: 0; }
+
+.convert-empty {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.convert-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+
+.convert-where {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  max-width: 62ch;
+}
+
+.convert-where code { font-size: 11.5px; color: var(--muted-strong); }
+
+.convert-buttons { display: flex; align-items: center; gap: 8px; }
+.convert-buttons .ghost[disabled] { opacity: 0.45; cursor: default; transform: none; }
+.convert-buttons .ghost:hover[disabled] { border-color: #6a6a6a; }
+.convert-buttons .primary { min-height: 44px; padding: 0 26px; }
+
+.convert-status {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.convert-status:empty { display: none; }
+
+@media (max-width: 560px) {
+  .convert-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .convert-info { grid-column: 1; grid-row: 1; }
+  .convert-remove { grid-column: 2; grid-row: 1; }
+  .convert-to { grid-column: 1 / -1; grid-row: 2; }
+  .convert-row-status { grid-column: 1 / -1; grid-row: 3; }
+  .convert-drop { padding: 16px; }
+  .convert-drop .convert-pick { width: 100%; }
+  .convert-buttons { width: 100%; }
+  .convert-buttons .primary { flex: 1 1 auto; }
+}
+
 /* Pictures only: the library, the panels that belong to it and the masthead
    buttons that act on it are not drawn while the Images tab is open. */
 body.images-mode .library,

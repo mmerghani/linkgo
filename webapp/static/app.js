@@ -3303,6 +3303,7 @@ const captureConstraints = {
 const pasteSection = $("paste-surface");
 const pasteTagline = $("paste-tagline");
 const imagesSurface = $("images-surface");
+const convertSurface = $("convert-surface");
 const watchSection = $("watch-surface");
 const surfaceTabs = Array.from(document.querySelectorAll("[data-surface]"));
 
@@ -3312,7 +3313,7 @@ const surfaceTabs = Array.from(document.querySelectorAll("[data-surface]"));
 let channelsReturnScroll = 0;
 
 function showSurface(name) {
-  const target = ["record", "channels", "images", "watch"].includes(name) ? name : "paste";
+  const target = ["record", "channels", "images", "watch", "convert"].includes(name) ? name : "paste";
   if (target !== "record" && activeRecorder && activeRecorder.state === "recording") {
     recordStatus.textContent = "Stop the recording before leaving this tab.";
     return;
@@ -3322,6 +3323,7 @@ function showSurface(name) {
   recorderSection.hidden = target !== "record";
   channelsSurface.hidden = target !== "channels";
   imagesSurface.hidden = target !== "images";
+  convertSurface.hidden = target !== "convert";
   watchSection.hidden = target !== "watch";
   // The Channels tab is its own room: the library, the panels that belong to it
   // and the masthead buttons that act on it leave the page while it is open,
@@ -3359,6 +3361,8 @@ function showSurface(name) {
     else pauseWatch();
     wQuery.focus({ preventScroll: true });
     loadWatchTemp(true); // the count by the button; silent when the folder cannot be read
+  } else if (target === "convert") {
+    convertPick.focus({ preventScroll: true });
   } else {
     $("links").focus({ preventScroll: true });
   }
@@ -5851,6 +5855,376 @@ document.addEventListener("keydown", (event) => {
   else if (event.key === "ArrowLeft") stepImage(-1);
   else if (event.key === "ArrowRight") stepImage(1);
 });
+
+/* ----------------------------------------------------------------- convert */
+
+const CONVERT_KINDS = { audio: "Sound", video: "Video", image: "Picture" };
+const CONVERT_TARGETS = {
+  audio: [
+    ["mp3", "MP3"],
+    ["wav", "WAV"],
+    ["flac", "FLAC"],
+    ["m4a", "M4A"],
+    ["ogg", "OGG"],
+    ["opus", "OPUS"],
+    ["aiff", "AIFF"],
+  ],
+  video: [
+    ["mp4", "MP4"],
+    ["webm", "WebM"],
+    ["mov", "MOV"],
+    ["mkv", "MKV"],
+    ["avi", "AVI"],
+    ["gif", "GIF (animation)"],
+  ],
+  image: [
+    ["jpg", "JPG"],
+    ["png", "PNG"],
+    ["webp", "WebP"],
+    ["gif", "GIF"],
+    ["bmp", "BMP"],
+    ["tiff", "TIFF"],
+  ],
+};
+const CONVERT_EXT = {
+  audio: ["mp3", "wav", "flac", "m4a", "ogg", "opus", "aac", "aiff", "aif", "m4b", "wma", "caf", "amr", "ape"],
+  video: ["mp4", "webm", "mkv", "mov", "m4v", "avi", "flv", "ts", "3gp", "wmv", "mpg", "mpeg", "m2ts"],
+  image: ["jpg", "jpeg", "png", "webp", "gif", "heic", "heif", "avif", "bmp", "tif", "tiff"],
+};
+// Targets that are the same format as the source under another extension.
+const CONVERT_SAME = { jpg: ["jpg", "jpeg"], tiff: ["tif", "tiff"], aiff: ["aif", "aiff"] };
+// Formats saved to the folders but not listed by the library or the Images tab.
+const CONVERT_UNLISTED = ["avi", "bmp", "tiff"];
+
+const convertList = $("convert-list");
+const convertEmpty = $("convert-empty");
+const convertActions = $("convert-actions");
+const convertDrop = $("convert-drop");
+const convertPick = $("convert-pick");
+const convertInput = $("convert-files");
+const convertGo = $("convert-go");
+const convertClear = $("convert-clear");
+const convertStatus = $("convert-status");
+
+let convertItems = [];
+let convertSeq = 0;
+let convertBusy = false;
+
+function convertExt(name) {
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
+}
+
+function convertKindOf(ext) {
+  return Object.keys(CONVERT_EXT).find((kind) => CONVERT_EXT[kind].includes(ext)) || "";
+}
+
+// Formats a file can become: one list for sound and pictures, and for a video
+// the video formats plus every sound format (keep the sound only).
+function convertOptions(kind, ext) {
+  const same = (value) => (CONVERT_SAME[value] || [value]).includes(ext);
+  const rows = CONVERT_TARGETS[kind].filter(([value]) => !same(value));
+  if (kind !== "video") return [{ label: "", rows }];
+  return [
+    { label: "Video", rows },
+    { label: "Sound only", rows: CONVERT_TARGETS.audio },
+  ];
+}
+
+function convertDefaultTarget(kind, ext) {
+  for (const group of convertOptions(kind, ext)) {
+    if (group.rows.length) return group.rows[0][0];
+  }
+  return "";
+}
+
+function convertAddFiles(fileList) {
+  let skipped = 0;
+  Array.from(fileList || []).forEach((file) => {
+    const ext = convertExt(file.name);
+    const kind = convertKindOf(ext);
+    if (!kind) {
+      skipped += 1;
+      return;
+    }
+    convertItems.push({
+      id: ++convertSeq,
+      file,
+      name: file.name,
+      size: file.size,
+      kind,
+      ext,
+      target: convertDefaultTarget(kind, ext),
+      status: "idle",
+      message: "",
+      saved: null,
+    });
+  });
+  convertStatus.textContent = skipped
+    ? `${skipped} ${skipped === 1 ? "file was" : "files were"} skipped: Linkgo converts sounds, videos and pictures.`
+    : "";
+  renderConvertList();
+}
+
+function convertRow(item) {
+  const row = document.createElement("li");
+  row.className = "convert-row";
+  row.dataset.id = String(item.id);
+
+  const info = document.createElement("div");
+  info.className = "convert-info";
+  const name = document.createElement("span");
+  name.className = "convert-name";
+  name.textContent = item.name;
+  name.title = item.name;
+  const meta = document.createElement("span");
+  meta.className = "convert-meta";
+  meta.textContent = `${CONVERT_KINDS[item.kind]} · ${watchFileSize(item.size)}`;
+  info.append(name, meta);
+
+  const label = document.createElement("label");
+  label.className = "convert-to";
+  const cap = document.createElement("span");
+  cap.className = "convert-to-cap";
+  cap.textContent = "to";
+  const select = document.createElement("select");
+  select.className = "convert-target";
+  select.setAttribute("aria-label", `Convert ${item.name} to`);
+  convertOptions(item.kind, item.ext).forEach((group) => {
+    if (!group.rows.length) return;
+    const parent = group.label ? document.createElement("optgroup") : select;
+    if (group.label) {
+      parent.label = group.label;
+      select.appendChild(parent);
+    }
+    group.rows.forEach(([value, text]) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = text;
+      parent.appendChild(option);
+    });
+  });
+  select.value = item.target;
+  select.addEventListener("change", () => {
+    item.target = select.value;
+    if (item.status === "done" || item.status === "error") {
+      item.status = "idle";
+      item.message = "";
+      item.saved = null;
+      paintConvertRow(item);
+      paintConvertControls();
+    }
+  });
+  label.append(cap, select);
+
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "convert-remove";
+  remove.textContent = "×";
+  remove.title = "Remove";
+  remove.setAttribute("aria-label", `Remove ${item.name}`);
+  remove.addEventListener("click", () => {
+    if (convertBusy || item.status === "busy") return;
+    convertItems = convertItems.filter((other) => other.id !== item.id);
+    row.remove();
+    paintConvertControls();
+  });
+
+  const status = document.createElement("p");
+  status.className = "convert-row-status";
+  status.setAttribute("role", "status");
+
+  row.append(info, label, remove, status);
+  paintConvertRow(item, row);
+  return row;
+}
+
+function renderConvertList() {
+  convertList.replaceChildren(...convertItems.map(convertRow));
+  paintConvertControls();
+}
+
+function paintConvertRow(item, row) {
+  const target = row || convertList.querySelector(`.convert-row[data-id="${item.id}"]`);
+  if (!target) return;
+  target.classList.toggle("is-busy", item.status === "busy");
+  target.classList.toggle("is-done", item.status === "done");
+  target.classList.toggle("is-error", item.status === "error");
+  const select = target.querySelector(".convert-target");
+  if (select) select.disabled = convertBusy || item.status === "busy";
+  const remove = target.querySelector(".convert-remove");
+  if (remove) remove.disabled = convertBusy || item.status === "busy";
+  const status = target.querySelector(".convert-row-status");
+  if (!status) return;
+  status.replaceChildren();
+  if (item.status === "busy") {
+    status.textContent = `Converting to ${item.target.toUpperCase()}…`;
+  } else if (item.status === "done" && item.saved) {
+    const where = item.saved.folder === "images" ? "~/Pictures/Linkgo" : "~/Music";
+    const unlisted = CONVERT_UNLISTED.includes(convertExt(item.saved.name))
+      ? " — Linkgo does not list this format; open it with another app."
+      : "";
+    const text = document.createElement("span");
+    text.textContent = `Saved as ${item.saved.name} in ${where}${unlisted}`;
+    const reveal = document.createElement("button");
+    reveal.type = "button";
+    reveal.className = "ghost convert-reveal";
+    reveal.textContent = "Show in Finder";
+    reveal.addEventListener("click", () => convertReveal(item));
+    status.append(text, reveal);
+  } else if (item.status === "error" && item.message) {
+    status.textContent = item.message;
+  }
+}
+
+function paintConvertControls() {
+  const has = convertItems.length > 0;
+  convertEmpty.hidden = has;
+  convertActions.hidden = !has;
+  convertClear.disabled = convertBusy;
+  if (!has) {
+    convertGo.disabled = true;
+    convertGo.textContent = "Convert";
+    return;
+  }
+  if (convertBusy) {
+    convertGo.disabled = true;
+    convertGo.textContent = "Converting…";
+    return;
+  }
+  const waiting = convertItems.filter((item) => item.status === "idle" || item.status === "error").length;
+  convertGo.disabled = waiting === 0;
+  convertGo.textContent = waiting === 0
+    ? "All converted"
+    : waiting === 1
+      ? "Convert 1 file"
+      : `Convert ${waiting} files`;
+}
+
+async function convertReveal(item) {
+  if (!item.saved) return;
+  const url = item.saved.folder === "images" ? "/api/images/reveal" : "/api/reveal";
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: item.saved.path }),
+    });
+    if (!response.ok) throw new Error("reveal failed");
+  } catch (err) {
+    convertStatus.textContent = "Could not open Finder.";
+  }
+}
+
+async function convertStart() {
+  if (convertBusy) return;
+  const waiting = convertItems.filter((item) => item.status === "idle" || item.status === "error");
+  if (!waiting.length) return;
+  convertBusy = true;
+  convertStatus.textContent = "";
+  waiting.forEach((item) => {
+    item.status = "busy";
+    item.message = "";
+    item.saved = null;
+    paintConvertRow(item);
+  });
+  paintConvertControls();
+
+  let converted = 0;
+  let musicChanged = false;
+  let imagesChanged = false;
+  for (const item of waiting) {
+    try {
+      const body = new FormData();
+      body.append("file", item.file, item.name);
+      body.append("target", item.target);
+      const response = await fetch("/api/convert", { method: "POST", body });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || "That file could not be converted.");
+      item.status = "done";
+      item.message = "";
+      item.saved = { name: data.name, path: data.path, folder: data.folder };
+      converted += 1;
+      if (data.folder === "images") imagesChanged = true;
+      else musicChanged = true;
+    } catch (err) {
+      item.status = "error";
+      item.saved = null;
+      item.message = err && err.message && err.message !== "Failed to fetch"
+        ? err.message
+        : "Linkgo could not reach the server. Try again.";
+    }
+    paintConvertRow(item);
+  }
+
+  convertBusy = false;
+  // A row painted while the batch ran still has its menu and remove button
+  // disabled; paint every row again now that the batch is over.
+  convertItems.forEach((item) => paintConvertRow(item));
+  paintConvertControls();
+  const failed = waiting.length - converted;
+  if (converted && failed) {
+    convertStatus.textContent = `${converted} of ${waiting.length} files converted. ${failed} failed.`;
+  } else if (converted) {
+    convertStatus.textContent = `${converted} ${converted === 1 ? "file" : "files"} converted.`;
+  } else {
+    convertStatus.textContent = failed === 1 ? "That file could not be converted." : "No files were converted.";
+  }
+  if (musicChanged) loadLibrary();
+  if (imagesChanged) loadImages();
+}
+
+convertPick.addEventListener("click", () => convertInput.click());
+convertInput.addEventListener("change", () => {
+  if (convertInput.files && convertInput.files.length) convertAddFiles(convertInput.files);
+  convertInput.value = "";
+});
+convertGo.addEventListener("click", convertStart);
+convertClear.addEventListener("click", () => {
+  if (convertBusy) return;
+  convertItems = [];
+  convertList.replaceChildren();
+  convertStatus.textContent = "";
+  paintConvertControls();
+});
+
+function convertHasFiles(dataTransfer) {
+  if (!dataTransfer || !dataTransfer.types) return false;
+  return Array.from(dataTransfer.types).includes("Files");
+}
+
+["dragenter", "dragover"].forEach((type) => {
+  convertDrop.addEventListener(type, (event) => {
+    if (!convertHasFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    if (!convertBusy) convertDrop.classList.add("is-over");
+  });
+});
+convertDrop.addEventListener("dragleave", (event) => {
+  if (!convertDrop.contains(event.relatedTarget)) convertDrop.classList.remove("is-over");
+});
+convertDrop.addEventListener("drop", (event) => {
+  if (!convertHasFiles(event.dataTransfer)) return;
+  event.preventDefault();
+  convertDrop.classList.remove("is-over");
+  if (event.dataTransfer.files.length) convertAddFiles(event.dataTransfer.files);
+});
+
+// A file dropped beside the box on this tab still converts, and a miss never
+// makes the browser open the file over the page.
+window.addEventListener("dragover", (event) => {
+  if (convertSurface.hidden) return;
+  if (convertHasFiles(event.dataTransfer)) event.preventDefault();
+});
+window.addEventListener("drop", (event) => {
+  if (convertSurface.hidden) return;
+  if (!convertHasFiles(event.dataTransfer)) return;
+  event.preventDefault();
+  if (event.target.closest && event.target.closest("#convert-drop")) return;
+  if (event.dataTransfer.files.length) convertAddFiles(event.dataTransfer.files);
+});
+
+paintConvertControls();
 
 /* -------------------------------------------------------------------- boot */
 

@@ -83,6 +83,10 @@ video that carries no artwork shows a frame from the clip instead of a grey plac
   the page. iptv-org's own `streams.json` API is dressed from that project's channel and logo files
   — trimmed and cached in `Application Support/Linkgo/iptv-org` — so its cards carry the logos and
   groups its playlists do.
+- The **Convert** tab changes sounds, videos and pictures to other formats on this Mac — MP3, WAV,
+  FLAC, M4A, OGG, OPUS, AIFF for sound; MP4, WebM, MOV, MKV, AVI, GIF for video; JPG, PNG, WebP, GIF,
+  BMP, TIFF for pictures — and a video can become a sound file too. Pick or drop files, choose the
+  format for each, and the result lands in `~/Music` or `~/Pictures/Linkgo`.
 - Choose which folders under `~/Music` count as the library (Music.app keeps its own copies in
   `~/Music/Music/Media.localized`), and find duplicates — identical files or the same title and length
   — to clear out with a move to the Trash.

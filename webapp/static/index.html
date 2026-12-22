@@ -37,12 +37,13 @@
 </header>
 
 <main id="main">
-  <div class="surface-tabs" role="tablist" aria-label="Paste a link, watch YouTube, record a tab, play a channel, or see saved pictures">
+  <div class="surface-tabs" role="tablist" aria-label="Paste a link, watch YouTube, record a tab, play a channel, see saved pictures, or convert a file">
     <button class="surface-tab is-on" id="surface-paste-tab" type="button" role="tab" aria-selected="true" aria-controls="paste-surface" data-surface="paste">Paste a Link</button>
     <button class="surface-tab" id="surface-watch-tab" type="button" role="tab" aria-selected="false" aria-controls="watch-surface" data-surface="watch">Watch</button>
     <button class="surface-tab" id="surface-record-tab" type="button" role="tab" aria-selected="false" aria-controls="recorder" data-surface="record">Record a Tab</button>
     <button class="surface-tab" id="surface-channels-tab" type="button" role="tab" aria-selected="false" aria-controls="channels-surface" data-surface="channels">Channels</button>
     <button class="surface-tab" id="surface-images-tab" type="button" role="tab" aria-selected="false" aria-controls="images-surface" data-surface="images">Images<span class="surface-count" id="images-count"></span></button>
+    <button class="surface-tab" id="surface-convert-tab" type="button" role="tab" aria-selected="false" aria-controls="convert-surface" data-surface="convert">Convert</button>
   </div>
 
   <p class="tagline lead" id="paste-tagline">Paste a link. It lands in your Music folder with cover art and tags, ready to play.</p>
@@ -323,6 +324,30 @@
     <ul class="img-grid" id="images-grid" aria-label="Saved pictures"></ul>
     <p class="img-empty" id="images-empty" hidden>No pictures yet. On the Paste tab, choose <b>Images</b> and paste a post's link.</p>
     <p class="img-status" id="images-status" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="intake convert-surface" id="convert-surface" role="tabpanel" aria-labelledby="surface-convert-tab" hidden>
+    <h1 id="convert-heading">Convert</h1>
+    <p class="field-label convert-lead">Change a sound, video or picture to another format. FFmpeg does the work on this Mac — nothing goes to an outside service.</p>
+    <div class="convert-drop" id="convert-drop">
+      <div class="convert-drop-text">
+        <p class="convert-drop-title">Drop files here</p>
+        <p class="convert-drop-note">Sound, video or pictures — you can add more than one.</p>
+      </div>
+      <button class="primary convert-pick" id="convert-pick" type="button">Choose Files</button>
+      <input id="convert-files" type="file" multiple hidden
+        accept="audio/*,video/*,image/*,.mkv,.flac,.opus,.aiff,.heic,.tif,.tiff,.avi">
+    </div>
+    <ul class="convert-list" id="convert-list" aria-label="Files to convert"></ul>
+    <p class="convert-empty" id="convert-empty">No files yet. Choose files or drop them here.</p>
+    <div class="convert-actions" id="convert-actions" hidden>
+      <p class="convert-where">Converted files go to <code>~/Music</code> (sound and video) or <code>~/Pictures/Linkgo</code> (pictures).</p>
+      <div class="convert-buttons">
+        <button class="ghost" id="convert-clear" type="button">Clear</button>
+        <button class="primary" id="convert-go" type="button">Convert</button>
+      </div>
+    </div>
+    <p class="convert-status" id="convert-status" role="status" aria-live="polite"></p>
   </section>
 
   <section class="library" aria-labelledby="library-heading">
